@@ -1,0 +1,66 @@
+{
+  "name": "@feeddesk/web",
+  "version": "0.1.0",
+  "description": "FeedDesk web SDK: in-app feedback widget with screenshots, annotations and automatic context.",
+  "license": "MIT",
+  "homepage": "https://github.com/feeddeskapp/feeddesk-js#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/feeddeskapp/feeddesk-js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/feeddeskapp/feeddesk-js/issues"
+  },
+  "author": "FeedDesk (https://feeddesk.app)",
+  "keywords": [
+    "feeddesk",
+    "feedback",
+    "widget",
+    "bug-report",
+    "screenshot",
+    "feature-request",
+    "roadmap",
+    "changelog",
+    "live-chat"
+  ],
+  "type": "module",
+  "main": "./dist/cjs/index.cjs",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "gen:locales": "node scripts/gen-locales.mjs",
+    "build": "node scripts/build.mjs",
+    "pretest": "node scripts/gen-locales.mjs",
+    "test": "vitest run",
+    "pretypecheck": "node scripts/gen-locales.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "example": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "modern-screenshot": "4.7.0",
+    "socket.io-client": "4.8.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "jsdom": "31.0.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

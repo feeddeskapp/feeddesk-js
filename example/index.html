@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FeedDesk Web SDK örneği</title>
+  <style>
+    :root { color-scheme: light dark; --navy: #14213D; --coral: #FF6B4A; }
+    body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: #f4f5f8; color: var(--navy); }
+    header { background: var(--navy); color: #fff; padding: 20px 24px; }
+    header h1 { margin: 0; font-size: 20px; }
+    header p { margin: 4px 0 0; opacity: .8; font-size: 14px; }
+    main { max-width: 880px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+    section { background: #fff; border-radius: 14px; padding: 20px; box-shadow: 0 1px 3px rgba(20,33,61,.08); }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; }
+    button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 10px; border: 1px solid #d8dce5; background: #fff; color: var(--navy); cursor: pointer; }
+    button.primary { background: var(--coral); border-color: var(--coral); color: #fff; }
+    code { background: #eef0f5; padding: 2px 6px; border-radius: 6px; font-size: 13px; }
+    .warn { background: #fff3ef; border: 1px solid #ffd2c6; }
+    pre { margin: 0; white-space: pre-wrap; font-size: 13px; max-height: 220px; overflow: auto; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 10px; }
+    @media (prefers-color-scheme: dark) { body { background: #0b1222; color: #e8ecf5; } section { background: #121b30; } button { background: #1a2440; color: #e8ecf5; border-color: #2a3550; } code { background: #1a2440; } .warn { background: #2a1a17; border-color: #5a2e24; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>FeedDesk Web SDK örneği</h1>
+    <p>Sağ alttaki düğmeye tıklayın ya da aşağıdaki düğmeleri kullanın.</p>
+  </header>
+  <main>
+    <section id="missing-key" class="warn" hidden>
+      <h2>Anahtar eksik</h2>
+      <p>Sayfayı <code>?key=pk_...&amp;api=http://localhost:17430</code> parametreleriyle açın. İsteğe bağlı: <code>&amp;language=en</code>, <code>&amp;theme=dark</code>, <code>&amp;position=bottom-left</code>, <code>&amp;color=%23FF6B4A</code>.</p>
+    </section>
+
+    <section>
+      <h2>Widget</h2>
+      <div class="row">
+        <button class="primary" onclick="FeedDesk('show')">show()</button>
+        <button onclick="FeedDesk('show', 'bug')">show('bug')</button>
+        <button onclick="FeedDesk('show', 'feature')">show('feature')</button>
+        <button onclick="FeedDesk('show', 'general')">show('general')</button>
+        <button onclick="FeedDesk('hide')">hide()</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button onclick="FeedDesk('show', 'board')">show('board')</button>
+        <button onclick="FeedDesk('show', 'roadmap')">show('roadmap')</button>
+        <button onclick="FeedDesk('show', 'changelog')">show('changelog')</button>
+        <button onclick="FeedDesk('openChat')">openChat()</button>
+        <button onclick="FeedDesk('handleDeepLink', prompt('Deep link', 'feeddesk://changelog') || '')">handleDeepLink()</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Kimlik</h2>
+      <div class="row">
+        <button onclick="FeedDesk('identify', 'demo-user-1', { email: 'demo@example.com', name: 'Demo Kullanıcı', plan: 'pro', revenueCatAppUserId: 'rc_demo_1' })">identify('demo-user-1')</button>
+        <button onclick="FeedDesk('setMarketingOptIn', true)">setMarketingOptIn(true)</button>
+        <button onclick="FeedDesk('setMarketingOptIn', false)">setMarketingOptIn(false)</button>
+        <button onclick="FeedDesk('reset')">reset()</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Bağlam ve loglar</h2>
+      <div class="row">
+        <button onclick="FeedDesk('log', 'Ödeme ekranı açıldı', 'info')">log()</button>
+        <button onclick="FeedDesk('track', 'add_to_cart', { sku: 'SKU-42', price: 19.9 })">track('add_to_cart')</button>
+        <button onclick="FeedDesk('setScreen', 'PaymentScreen')">setScreen('PaymentScreen')</button>
+        <button onclick="demoConsole()">console.* üret</button>
+        <button onclick="demoNetwork()">fetch / XHR üret</button>
+        <button onclick="history.pushState({}, '', '?' + new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(location.search)), step: String(Date.now() % 100) }))">pushState</button>
+      </div>
+      <p style="font-size:14px">Bu e-posta ve telefon ekran görüntüsünde görünür, loglarda maskelenir: ali.veli@example.com, +90 532 123 45 67</p>
+    </section>
+
+    <section>
+      <h2>Olaylar</h2>
+      <pre id="events">FeedDesk olayları burada görünür…</pre>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var key = params.get('key');
+      window.FeedDesk = window.FeedDesk || function () { (FeedDesk.q = FeedDesk.q || []).push(arguments); };
+
+      var out = document.getElementById('events');
+      function show(name) {
+        return function (payload) {
+          out.textContent = new Date().toLocaleTimeString() + '  ' + name + '  ' + JSON.stringify(payload === undefined ? null : payload) + '\n' + (out.textContent.indexOf('…') > 0 ? '' : out.textContent);
+        };
+      }
+      FeedDesk('on', 'open', show('open'));
+      FeedDesk('on', 'close', show('close'));
+      FeedDesk('on', 'submit', show('submit'));
+      FeedDesk('on', 'unread', show('unread'));
+
+      if (!key) {
+        document.getElementById('missing-key').hidden = false;
+        return;
+      }
+      var s = document.createElement('script');
+      s.src = '../dist/feeddesk.js';
+      s.async = true;
+      s.dataset.key = key;
+      s.dataset.api = params.get('api') || 'http://localhost:17430';
+      ['language', 'theme', 'position', 'color', 'launcher'].forEach(function (k) {
+        if (params.get(k)) s.dataset[k] = params.get(k);
+      });
+      s.dataset.appVersion = '1.0.0-example';
+      document.head.appendChild(s);
+    })();
+
+    function demoConsole() {
+      console.log('Sepet yüklendi', { items: 3, user: 'ali.veli@example.com' });
+      console.info('Kupon uygulandı: YAZ25');
+      console.warn('Yavaş yanıt', 1240, 'ms');
+      console.error(new Error('Ödeme servisi 500 döndü'));
+    }
+
+    function demoNetwork() {
+      fetch('/demo-api/cart?userId=42&token=abc123').then(function (r) { return r.json(); });
+      fetch('/demo-api/products', { method: 'POST', body: JSON.stringify({ password: 'never-sent' }) });
+      fetch('/missing-endpoint').catch(function () {});
+      var x = new XMLHttpRequest();
+      x.open('GET', '/demo-api/profile?email=ali.veli@example.com');
+      x.send();
+    }
+
+    setTimeout(function () {
+      console.log('Örnek sayfa hazır');
+      fetch('/demo-api/bootstrap?session=xyz');
+    }, 300);
+  </script>
+</body>
+</html>

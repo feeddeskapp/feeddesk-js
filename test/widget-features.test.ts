@@ -1,0 +1,588 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createChatSession } from '../src/chat/session';
+import { retentionModule } from '../src/retention/module';
+import { BUNDLED_MESSAGES as BUNDLED_TR } from '../src/i18n/bundled';
+import type { SocketLike } from '../src/chat/realtime';
+import type { ChatModule } from '../src/chat/types';
+import { createScriptChunkLoader } from '../src/core/chunk-loader';
+import { FeedDeskClient, type Platform } from '../src/core/client';
+import { sessionKey } from '../src/identity/identity';
+import { future, memoryStore, mockFetch, type Handler, type Recorded } from './helpers';
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const flush = async (n = 10) => {
+  for (let i = 0; i < n; i++) await tick();
+};
+
+const FEATURES = { feedback: true, board: true, changelog: true, chat: true };
+
+const boardItems = [
+  { id: 'f1', number: 1, title: 'Karanlık mod', description: 'Gece', status: 'planned', voteCount: 3, createdAt: '2026-11-01T00:00:00Z', commentCount: 1, roadmapItem: null, voted: false, mine: false },
+  { id: 'f2', number: 2, title: 'CSV', description: '', status: 'new', voteCount: 1, createdAt: '2026-11-02T00:00:00Z', commentCount: 0, roadmapItem: null, voted: true, mine: true },
+];
+
+interface Ctl {
+  features?: Record<string, boolean>;
+  pending?: unknown;
+  answer?: unknown;
+  marketing?: boolean;
+  voteGate?: Promise<void>;
+  inbox?: unknown[];
+  changelog?: unknown[];
+}
+
+function handler(ctl: Ctl): Handler {
+  return async (req: Recorded) => {
+    const path = req.url.replace('https://api.test', '').split('?')[0]!;
+    if (path === '/sdk/v1/identify') return { status: 200, body: { endUserId: 'eu', token: 'tok', expiresAt: future(), config: { features: ctl.features ?? FEATURES } } };
+    if (path === '/sdk/v1/config') return { status: 200, body: { features: ctl.features ?? FEATURES } };
+    if (path === '/sdk/v1/feedback' && req.method === 'POST') return { status: 201, body: { id: 'n1', number: 9 } };
+    if (path === '/sdk/v1/feedback') return { status: 200, body: { items: [{ id: 'fb1', number: 7, type: 'bug', status: 'in_review', title: 'Kaydet çalışmıyor', preview: 'Kaydet', createdAt: '2026-11-20T00:00:00Z', replyCount: 1 }] } };
+    if (path === '/sdk/v1/feedback/fb1')
+      return { status: 200, body: { id: 'fb1', number: 7, type: 'bug', status: 'in_review', title: 'Kaydet çalışmıyor', message: 'Kaydet düğmesi tepki vermiyor', createdAt: '2026-11-20T00:00:00Z', roadmapItem: null, comments: [{ id: 'k2', body: 'Düzelttik, güncelleyin.', createdAt: '2026-11-21T00:00:00Z', fromTeam: true, authorName: 'Ayşe' }] } };
+    if (path === '/sdk/v1/board') return { status: 200, body: { items: boardItems, nextCursor: null, total: 2 } };
+    if (path === '/sdk/v1/board/f1')
+      return { status: 200, body: { ...boardItems[0], message: 'Gece kullanımı için', comments: [{ id: 'k1', body: 'Planladık!', createdAt: '2026-11-03T00:00:00Z', fromTeam: true, authorName: 'Ayşe' }] } };
+    if (path === '/sdk/v1/board/f1/vote') {
+      await ctl.voteGate;
+      return { status: 201, body: { id: 'f1', voteCount: 4, voted: req.method === 'POST' } };
+    }
+    if (path === '/sdk/v1/roadmap')
+      return { status: 200, body: { columns: [{ status: 'planned', items: [] }, { status: 'in_progress', items: [] }, { status: 'released', items: [{ id: 'r1', title: 'Karanlık mod', description: null, status: 'released', releasedAt: '2026-11-20T00:00:00Z', voteCount: 9, feedbackCount: 1 }] }] } };
+    if (path === '/sdk/v1/changelog') return { status: 200, body: { items: ctl.changelog ?? [] } };
+    if (path === '/sdk/v1/inbox') return { status: 200, body: { items: ctl.inbox ?? [] } };
+    if (path === '/sdk/v1/inbox/seen') return { status: 200, body: { updated: 1 } };
+    if (path === '/sdk/v1/preferences' && req.method === 'GET') return { status: 200, body: { marketingOptIn: ctl.marketing ?? false, marketingOptInAt: null } };
+    if (path === '/sdk/v1/preferences') return { status: 200, body: { marketingOptIn: (req.body as { marketingOptIn: boolean }).marketingOptIn, marketingOptInAt: '2026-11-25T00:00:00Z' } };
+    if (path === '/sdk/v1/surveys/pending') return { status: 200, body: { survey: ctl.pending ?? null } };
+    if (/^\/sdk\/v1\/surveys\/[^/]+\/open$/.test(path)) return { status: 200, body: { id: 'x', reasons: ['too_expensive', 'not_using', 'missing_feature', 'technical_issue', 'other'] } };
+    if (/^\/sdk\/v1\/surveys\/[^/]+\/answer$/.test(path)) return { status: 200, body: ctl.answer ?? { next: 'thanks', offer: null, feedbackId: 'f9' } };
+    if (/^\/sdk\/v1\/offers\/[^/]+\/event$/.test(path)) return { status: 200, body: { ok: true } };
+    if (path === '/sdk/v1/chat/status') return { status: 200, body: { enabled: true, online: true, businessHours: null } };
+    if (path === '/sdk/v1/conversations') return { status: 200, body: { items: [{ id: 'c1', status: 'open', subject: 'Ödeme', unread: 2, lastMessageAt: '2026-11-24T10:00:00Z', lastMessagePreview: 'Merhaba' }] } };
+    if (path.startsWith('/sdk/v1/conversations/c1/messages'))
+      return { status: 200, body: { items: [{ id: 'm1', conversationId: 'c1', sender: 'team', kind: 'text', body: 'Merhaba', payload: null, createdAt: '2026-11-24T10:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] }], hasMore: false, nextBefore: null } };
+    if (path === '/sdk/v1/conversations/c1/messages' && req.method === 'POST')
+      return { status: 201, body: { id: 'm5', conversationId: 'c1', sender: 'end_user', kind: 'text', body: (req.body as { body: string }).body, payload: null, createdAt: '2026-11-25T10:00:00Z', readAt: null, senderName: null, attachments: [] } };
+    if (path === '/sdk/v1/conversations/c1/read') return { status: 200, body: { ok: true } };
+    return { status: 404, body: { code: 'NOT_FOUND' } };
+  };
+}
+
+let client: FeedDeskClient;
+let net: ReturnType<typeof mockFetch>;
+
+const chatModule: ChatModule = { createSession: (host) => createChatSession(host, null) };
+
+function start(ctl: Ctl = {}, opts: { session?: boolean; platform?: Partial<Platform>; init?: Record<string, unknown> } = {}) {
+  net = mockFetch(handler(ctl));
+  vi.stubGlobal('fetch', net.fn);
+  const store = memoryStore();
+  if (opts.session !== false) store.set(sessionKey('pk_test'), { token: 'old', expiresAt: future(), endUserId: 'eu', fingerprint: 'stale', config: { features: ctl.features ?? FEATURES } });
+  const platform: Platform = {
+    availableLocales: ['tr', 'ar'],
+    loadLocale: vi.fn(async (code: string) => (code === 'ar' ? { 'tab.board': 'AR-BOARD' } : null)),
+    loadScreenshot: vi.fn(async () => Promise.reject(new Error('no'))),
+    loadChat: vi.fn(async () => chatModule),
+    loadRetention: vi.fn(async () => retentionModule),
+    ...opts.platform,
+  };
+  client = new FeedDeskClient(platform, store);
+  client.init({ key: 'pk_test', apiUrl: 'https://api.test', ...opts.init });
+  return { platform, store };
+}
+
+const shadow = () => document.querySelector('feeddesk-widget')!.shadowRoot!;
+const q = <T extends Element = HTMLElement>(sel: string) => shadow().querySelector<T & HTMLElement>(sel);
+const paths = () => net.calls.map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`);
+const key = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true }));
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+});
+
+afterEach(() => {
+  client?.destroy();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('tabs', () => {
+  it('renders feature tabs as an accessible tablist with keyboard navigation', async () => {
+    start({}, { init: { inbox: false } });
+    client.show();
+    await flush();
+    const tabs = Array.from(shadow().querySelectorAll<HTMLElement>('[role=tab]'));
+    expect(tabs.map((t) => t.textContent)).toEqual(['Geri bildirim', 'İstekler', 'Yol haritası', 'Yenilikler', 'Bize yaz']);
+    expect(q('[role=tablist]')!.getAttribute('aria-label')).toBe('Geri bildirim');
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    const body = q('.bd')!;
+    expect(body.getAttribute('role')).toBe('tabpanel');
+    expect(body.getAttribute('aria-labelledby')).toBe(tabs[0]!.id);
+    expect(shadow().activeElement).toBe(tabs[0]);
+    key(tabs[0]!, 'ArrowRight');
+    await flush();
+    const selected = () => q('[role=tab][aria-selected=true]')!;
+    expect(selected().getAttribute('data-tab')).toBe('board');
+    expect(shadow().activeElement).toBe(selected());
+    expect(q('h2')!.textContent).toBe('Özellik istekleri');
+    key(selected(), 'End');
+    expect(selected().getAttribute('data-tab')).toBe('chat');
+    key(selected(), 'ArrowRight');
+    expect(selected().getAttribute('data-tab')).toBe('feedback');
+    key(selected(), 'ArrowLeft');
+    expect(selected().getAttribute('data-tab')).toBe('chat');
+    key(selected(), 'Home');
+    expect(selected().getAttribute('data-tab')).toBe('feedback');
+  });
+
+  it('reverses arrow keys in RTL locales', async () => {
+    start({}, { init: { inbox: false, language: 'ar' } });
+    client.show();
+    await flush();
+    expect(q('.fd')!.getAttribute('dir')).toBe('rtl');
+    const first = q('[role=tab]')!;
+    key(first, 'ArrowLeft');
+    expect(q('[role=tab][aria-selected=true]')!.getAttribute('data-tab')).toBe('board');
+    expect(q('[role=tab][aria-selected=true]')!.textContent).toBe('AR-BOARD');
+    key(q('[role=tab][aria-selected=true]')!, 'ArrowRight');
+    expect(q('[role=tab][aria-selected=true]')!.getAttribute('data-tab')).toBe('feedback');
+  });
+
+  it('hides the tab bar when only feedback is enabled and hides disabled features', async () => {
+    start({ features: { feedback: true, board: false, chat: false, changelog: false } }, { session: false, init: { inbox: false } });
+    client.show();
+    await flush();
+    expect(q('[role=tablist]')!.hidden).toBe(true);
+    expect(q('.bd')!.getAttribute('role')).toBeNull();
+    expect(shadow().querySelectorAll('.card')).toHaveLength(3);
+  });
+
+  it('show(tab) opens a tab and shows the back button on child screens only', async () => {
+    start({}, { init: { inbox: false } });
+    client.show('roadmap');
+    await flush();
+    expect(q('[role=tab][aria-selected=true]')!.getAttribute('data-tab')).toBe('roadmap');
+    expect(q('.rcol.s-released .rcard strong')!.textContent).toBe('Karanlık mod');
+    expect(q('.back')!.hidden).toBe(true);
+    client.show('bug');
+    await flush();
+    expect(q('[role=tablist]')!.hidden).toBe(true);
+    expect(q('.back')!.hidden).toBe(false);
+    q('.back')!.click();
+    await flush();
+    expect(q('[role=tablist]')!.hidden).toBe(false);
+  });
+});
+
+describe('board', () => {
+  it('votes optimistically and locks the author vote', async () => {
+    let release!: () => void;
+    const ctl: Ctl = { voteGate: new Promise<void>((r) => (release = r)) };
+    start(ctl, { init: { inbox: false } });
+    client.show('board');
+    await flush();
+    const vote = () => q('[data-vote="f1"]')!;
+    expect(vote().getAttribute('aria-pressed')).toBe('false');
+    vote().click();
+    expect(vote().getAttribute('aria-pressed')).toBe('true');
+    expect(vote().textContent).toBe('4');
+    await flush();
+    expect(paths()).toContain('POST /sdk/v1/board/f1/vote');
+    expect(vote().getAttribute('aria-pressed')).toBe('true');
+    release();
+    await flush();
+    expect(vote().getAttribute('aria-pressed')).toBe('true');
+    const mine = q('[data-vote="f2"]')!;
+    expect(mine.getAttribute('aria-disabled')).toBe('true');
+    expect(mine.getAttribute('aria-label')).toContain('Sizin isteğiniz');
+    mine.click();
+    await flush();
+    expect(paths().filter((p) => p.includes('/f2/vote'))).toHaveLength(0);
+  });
+
+  it('opens item detail with public team replies', async () => {
+    start({}, { init: { inbox: false } });
+    client.show('board');
+    await flush();
+    q('[data-item="f1"]')!.click();
+    await flush();
+    expect(q('.dtitle')!.textContent).toBe('Karanlık mod');
+    expect(q('.dbody')!.textContent).toBe('Gece kullanımı için');
+    expect(q('.cmt.team')!.textContent).toContain('Ekip yanıtı');
+    expect(q('.cmt.team')!.textContent).toContain('Planladık!');
+  });
+
+  it('"Yeni istek" posts a feature request and returns to the refreshed board', async () => {
+    start({}, { init: { inbox: false } });
+    client.show('board');
+    await flush();
+    q('[data-k="new"]')!.click();
+    await flush();
+    expect(q('h2')!.textContent).toBe('Özellik iste');
+    const ta = q<HTMLTextAreaElement>('textarea')!;
+    ta.value = 'Takvim';
+    ta.dispatchEvent(new Event('input'));
+    q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush(20);
+    const fb = net.calls.find((c) => c.url.endsWith('/sdk/v1/feedback'))!;
+    expect((fb.body as { type: string }).type).toBe('feature');
+    expect(q('h2')!.textContent).toBe('Özellik istekleri');
+    expect(paths().filter((p) => p.startsWith('GET /sdk/v1/board?')).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('lazy chat chunk', () => {
+  it('loads the chat module only when chat is opened', async () => {
+    const { platform } = start({}, { init: { inbox: false } });
+    client.show();
+    await flush();
+    expect(platform.loadChat).not.toHaveBeenCalled();
+    client.openChat();
+    await flush(20);
+    expect(platform.loadChat).toHaveBeenCalledTimes(1);
+    expect(q('[data-view="chat-home"]')).not.toBeNull();
+    expect(q('.cstat')!.textContent).toContain('Ekip çevrim içi');
+    expect(q('[data-conv="c1"]')!.textContent).toContain('Ödeme');
+    q('[data-conv="c1"]')!.click();
+    await flush(20);
+    expect(q('[role=log]')!.textContent).toContain('Merhaba');
+    expect(q('.bd')!.classList.contains('fill')).toBe(true);
+    await tick(350);
+    expect(paths()).toContain('POST /sdk/v1/conversations/c1/read');
+  });
+
+  it('shows a retry state when the chunk fails to load', async () => {
+    const loadChat = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(chatModule);
+    start({}, { init: { inbox: false }, platform: { loadChat } });
+    client.openChat();
+    await flush(20);
+    expect(q('[role=alert]')!.textContent).toContain('Bir şeyler ters gitti');
+    q('[data-k="retry"]')!.click();
+    await flush(20);
+    expect(q('[data-view="chat-home"]')).not.toBeNull();
+  });
+
+  it('injects the chunk script once and resolves its global', async () => {
+    const load = createScriptChunkLoader<{ ok: boolean }>('https://cdn.test/feeddesk-chat.js', '__fdTestChunk');
+    const a = load();
+    const b = load();
+    const scripts = document.head.querySelectorAll('script[src="https://cdn.test/feeddesk-chat.js"]');
+    expect(scripts).toHaveLength(1);
+    (window as unknown as Record<string, unknown>).__fdTestChunk = { ok: true };
+    (scripts[0] as HTMLScriptElement).onload!(new Event('load'));
+    await expect(a).resolves.toEqual({ ok: true });
+    await expect(b).resolves.toEqual({ ok: true });
+    await expect(load()).resolves.toEqual({ ok: true });
+    delete (window as unknown as Record<string, unknown>).__fdTestChunk;
+  });
+});
+
+describe('chat thread UI', () => {
+  it('shows realtime typing, system messages, closed state, and sends from the composer', async () => {
+    const handlers: Record<string, Array<(p: unknown) => void>> = {};
+    const emitted: unknown[][] = [];
+    const socket: SocketLike = {
+      connected: true,
+      active: true,
+      on: (e: string, fn: (p: unknown) => void) => void (handlers[e] ??= []).push(fn),
+      emit: (...a: unknown[]) => void emitted.push(a),
+      connect: () => undefined,
+      disconnect: () => undefined,
+    };
+    const fire = (e: string, p: unknown) => handlers[e]?.forEach((fn) => fn(p));
+    const module: ChatModule = { createSession: (host) => createChatSession(host, () => socket) };
+    start({}, { init: { inbox: false }, platform: { loadChat: vi.fn(async () => module) } });
+    client.handleDeepLink('feeddesk://chat/c1');
+    await flush(30);
+    fire('typing', { conversationId: 'c1', name: 'Ayşe' });
+    expect(q('.typing')!.textContent).toBe('Ayşe yazıyor…');
+    fire('message', { conversationId: 'c1', message: { id: 's1', conversationId: 'c1', sender: 'system', kind: 'system', body: null, payload: { event: 'converted', type: 'bug', number: 4 }, createdAt: '2026-11-24T11:00:00Z', readAt: null, senderName: null, attachments: [] } });
+    expect(q('.typing')!.textContent).toBe('');
+    expect(q('.sys')!.textContent).toBe('Bu konuşma ekibe hata kaydı olarak iletildi.');
+    fire('conversation', { id: 'c1', status: 'closed', unread: 0 });
+    expect(q('.closed')!.hidden).toBe(false);
+    const ta = q<HTMLTextAreaElement>('textarea[data-k="composer"]')!;
+    expect(ta.getAttribute('aria-label')).toBe('Mesajınızı yazın…');
+    expect(q('[data-k="attach"]')!.getAttribute('aria-label')).toBe('Dosya ekle');
+    ta.value = 'Teşekkürler';
+    ta.dispatchEvent(new Event('input'));
+    expect(emitted).toContainEqual(['typing', { conversationId: 'c1' }]);
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush(20);
+    const post = net.calls.find((c) => c.method === 'POST' && c.url.endsWith('/conversations/c1/messages'))!;
+    expect(post.body).toEqual({ body: 'Teşekkürler' });
+    fire('message', { conversationId: 'c1', message: { id: 'm5', conversationId: 'c1', sender: 'end_user', kind: 'text', body: 'Teşekkürler', payload: null, createdAt: '2026-11-25T10:00:00Z', readAt: null, senderName: null, attachments: [] } });
+    expect(shadow().querySelectorAll('[data-msg="m5"]')).toHaveLength(1);
+    expect(q('.closed')!.hidden).toBe(true);
+    fire('read', { conversationId: 'c1', readAt: '2026-11-25T10:01:00Z' });
+    expect(q('[data-msg="m5"] [data-k="read"]')!.textContent).toBe('Okundu');
+  });
+});
+
+describe('inbox, unread and deep links', () => {
+  const released = { id: 'n1', kind: 'roadmap_released', title: 'Karanlık mod yayında', body: 'İstediğiniz özellik yayında.', deepLink: 'feeddesk://roadmap/r1', payload: { type: 'roadmap', id: 'r1' }, createdAt: '2026-11-25T08:00:00Z' };
+  const chatReply = { id: 'n2', kind: 'chat_reply', title: 'Yeni yanıt', body: 'Merhaba', deepLink: 'feeddesk://chat/c1', payload: { type: 'chat', id: 'c1' }, createdAt: '2026-11-24T08:00:00Z' };
+
+  it('defers the inbox fetch, shows a notice and an unread badge, and opens the related screen', async () => {
+    vi.useFakeTimers();
+    const unread: number[] = [];
+    start({ inbox: [released] });
+    client.on('unread', (n) => unread.push(n));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(paths()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(paths()).toContain('GET /sdk/v1/inbox');
+    expect(unread).toEqual([1]);
+    expect(q('.lbadge')!.hidden).toBe(false);
+    expect(q('.launcher')!.getAttribute('aria-label')).toBe('Geri bildirim, 1 okunmamış');
+    const toast = q('.toast')!;
+    expect(toast.getAttribute('role')).toBe('status');
+    expect(toast.textContent).toContain('Karanlık mod yayında');
+    expect(q('[data-k="notice-open"]')!.textContent).toBe('Aç');
+    expect(q('[data-k="notice-dismiss"]')!.textContent).toBe('Kapat');
+    q('[data-k="notice-open"]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    const seen = net.calls.filter((c) => c.url.endsWith('/inbox/seen'));
+    expect(seen[0]!.body).toEqual({ ids: ['n1'] });
+    expect(q('.toast')).toBeNull();
+    expect(q('[role=tab][aria-selected=true]')!.getAttribute('data-tab')).toBe('roadmap');
+    expect(q('.rcard.hl')!.getAttribute('data-roadmap')).toBe('r1');
+    expect(unread[unread.length - 1]).toBe(0);
+    expect(q('.lbadge')!.hidden).toBe(true);
+  });
+
+  it('does not fetch the inbox for first-time anonymous visitors', async () => {
+    vi.useFakeTimers();
+    start({ inbox: [released] }, { session: false });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(paths()).toEqual([]);
+  });
+
+  it('loads the chat chunk when an unread chat reply exists and dismisses with "Kapat"', async () => {
+    vi.useFakeTimers();
+    const { platform } = start({ inbox: [chatReply] });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(platform.loadChat).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(client.unread.total).toBe(2);
+    q('[data-k="notice-dismiss"]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(net.calls.find((c) => c.url.endsWith('/inbox/seen'))!.body).toEqual({ ids: ['n2'] });
+    expect(q('.toast')).toBeNull();
+    client.show();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(q('[data-tab="chat"] .tcnt [aria-hidden]')!.textContent).toBe('2');
+    expect(q('[data-tab="chat"] .tcnt .sr')!.textContent).toBe('2 okunmamış');
+  });
+
+  it('handleDeepLink opens board detail and chat threads, and rejects unknown links', async () => {
+    start({}, { init: { inbox: false } });
+    expect(client.handleDeepLink('https://example.com')).toBe(false);
+    expect(client.handleDeepLink('feeddesk://unknown/s1')).toBe(false);
+    expect(client.handleDeepLink('feeddesk://survey')).toBe(false);
+    expect(client.handleDeepLink('feeddesk://board/f1')).toBe(true);
+    await flush(20);
+    expect(q('.dtitle')!.textContent).toBe('Karanlık mod');
+    expect(client.handleDeepLink('feeddesk://feedback/fb1')).toBe(true);
+    await flush(20);
+    expect(q('[data-view="feedback-detail"] .dtitle')!.textContent).toBe('Kaydet çalışmıyor');
+    expect(q('[data-view="feedback-detail"] .cmt.team')!.textContent).toContain('Düzelttik');
+    expect(q('[role=tab][aria-selected=true]')).toBeNull();
+    expect(client.handleDeepLink('feeddesk://chat/c1')).toBe(true);
+    await flush(30);
+    expect(q('[data-view="chat-thread"]')).not.toBeNull();
+    expect(q('[role=log]')!.textContent).toContain('Merhaba');
+  });
+
+  it('shows a "new" dot on Yenilikler until the changelog is viewed and renders Markdown', async () => {
+    const { store } = start({ changelog: [{ id: 'cl1', title: 'Sürüm 2', body: '## Yeni\n- **Karanlık** mod\n<script>x</script>', version: '2.0', publishedAt: '2026-11-20T00:00:00Z', roadmapItems: [] }] }, { init: { inbox: false } });
+    client.show();
+    await flush(20);
+    expect(q('[data-tab="changelog"] .tdot')).not.toBeNull();
+    q('[data-tab="changelog"]')!.click();
+    await flush(20);
+    expect(q('.entry .chip')!.textContent).toBe('Sürüm 2.0');
+    expect(q('.md h4')!.textContent).toBe('Yeni');
+    expect(q('.md li strong')!.textContent).toBe('Karanlık');
+    expect(q('.md script')).toBeNull();
+    expect(q('[data-tab="changelog"] .tdot')).toBeNull();
+    expect(Array.from(store.data.keys()).some((k) => k.startsWith('feeddesk:changelog-seen:'))).toBe(true);
+  });
+
+  it('setMarketingOptIn sends PATCH /sdk/v1/preferences', async () => {
+    start({}, { init: { inbox: false } });
+    client.setMarketingOptIn(true);
+    await flush(10);
+    const call = net.calls.find((c) => c.url.endsWith('/sdk/v1/preferences'))!;
+    expect(call.method).toBe('PATCH');
+    expect(call.body).toEqual({ marketingOptIn: true });
+  });
+});
+
+describe('retention and preferences', () => {
+  const RET = { ...FEATURES, retention: true };
+  const offer = { offerId: 'o1', offeringId: 'winback', title: 'Size özel teklif', message: '3 ay %50', impressionId: 'imp1' };
+
+  it('opens a pending survey for identified users and branches to the offer card', async () => {
+    vi.useFakeTimers();
+    const onOfferTapped = vi.fn();
+    start({ features: RET, pending: { id: 'sv1', reasons: ['too_expensive', 'not_using', 'missing_feature', 'technical_issue', 'other'], sentAt: null }, answer: { next: 'offer', offer, feedbackId: 'f1' } }, { init: { onOfferTapped } });
+    client.identify('user-1', { email: 'a@b.co' });
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(paths()).toContain('GET /sdk/v1/surveys/pending');
+    expect(q('h2')!.textContent).toBe('Aboneliğinizi neden iptal ettiniz?');
+    expect(q('[role=tablist]')!.hidden).toBe(true);
+    expect(paths()).toContain('POST /sdk/v1/surveys/sv1/open');
+    const radios = shadow().querySelectorAll<HTMLInputElement>('input[type=radio]');
+    expect(Array.from(radios).map((r) => (r.parentElement as HTMLElement).textContent)).toEqual(['Çok pahalı', 'Yeterince kullanmıyorum', 'Aradığımı bulamadım', 'Teknik bir sorun yaşadım', 'Diğer']);
+    expect(q<HTMLButtonElement>('[data-k="survey-send"]')!.disabled).toBe(true);
+    radios[0]!.click();
+    expect(q<HTMLButtonElement>('[data-k="survey-send"]')!.disabled).toBe(false);
+    q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(net.calls.find((c) => c.url.endsWith('/surveys/sv1/answer'))!.body).toEqual({ reason: 'too_expensive' });
+    expect(q('.offer .obadge')!.textContent).toBe('Size özel');
+    expect(q('.offer strong')!.textContent).toBe('Size özel teklif');
+    expect(q('[data-k="offer-cta"]')!.textContent).toBe('Teklifi gör');
+    expect(q('[data-k="offer-dismiss"]')!.textContent).toBe('Hayır, teşekkürler');
+    q('[data-k="offer-cta"]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(onOfferTapped).toHaveBeenCalledWith('winback', offer);
+    const events = net.calls.filter((c) => c.url.includes('/offers/imp1/event')).map((c) => (c.body as { type: string }).type);
+    expect(events).toEqual(['shown', 'tapped']);
+  });
+
+  it('does not check surveys for anonymous users', async () => {
+    vi.useFakeTimers();
+    start({ features: RET, pending: { id: 'sv1', reasons: [] } });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(paths()).not.toContain('GET /sdk/v1/surveys/pending');
+  });
+
+  it('survey deep link: technical issue offers bug report, missing feature opens the titled feature form', async () => {
+    start({ features: RET, answer: { next: 'bug_report', offer: null, feedbackId: 'f' } }, { init: { inbox: false } });
+    expect(client.handleDeepLink('feeddesk://survey/sv2')).toBe(true);
+    await flush(20);
+    shadow().querySelectorAll<HTMLInputElement>('input[type=radio]')[3]!.click();
+    q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush(20);
+    expect(q('.tech h3')!.textContent).toBe('Sorunu çözmemize yardım edin');
+    expect(q('[data-k="survey-chat"]')!.textContent).toBe('Destek ekibiyle konuş');
+    q('[data-k="survey-report"]')!.click();
+    await flush();
+    expect(q('h2')!.textContent).toBe('Hata bildir');
+    client.destroy();
+    document.body.innerHTML = '';
+    start({ features: RET, answer: { next: 'feature_request', offer: null, feedbackId: 'f' } }, { init: { inbox: false } });
+    client.handleDeepLink('feeddesk://survey/sv3');
+    await flush(20);
+    shadow().querySelectorAll<HTMLInputElement>('input[type=radio]')[2]!.click();
+    q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush(20);
+    expect(q('h2')!.textContent).toBe('Ne eksikti?');
+    expect(q('textarea')!.getAttribute('placeholder')).toBe('Görmek istediğiniz özelliği yazın');
+  });
+
+  it('"other" sends the optional text and ends with thanks; offer without callback is unavailable', async () => {
+    start({ features: RET }, { init: { inbox: false } });
+    client.handleDeepLink('feeddesk://survey/sv4');
+    await flush(20);
+    shadow().querySelectorAll<HTMLInputElement>('input[type=radio]')[4]!.click();
+    const ta = q<HTMLTextAreaElement>('[data-k="survey-text"]')!;
+    expect(q('[data-k="survey-other"]')!.hidden).toBe(false);
+    ta.value = 'Taşınıyorum';
+    ta.dispatchEvent(new Event('input'));
+    q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush(20);
+    expect(net.calls.find((c) => c.url.endsWith('/surveys/sv4/answer'))!.body).toEqual({ reason: 'other', text: 'Taşınıyorum' });
+    expect(q('.done h3')!.textContent).toBe('Teşekkürler');
+  });
+
+  it('shows survey/offer inbox toasts and opens the offer card from the payload', async () => {
+    vi.useFakeTimers();
+    start({ features: RET, inbox: [{ id: 'n7', kind: 'offer', title: 'Teklif', body: 'Size özel', deepLink: null, payload: offer, createdAt: '2026-11-25T08:00:00Z' }] });
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(q('.toast')!.textContent).toContain('Teklif');
+    q('[data-k="notice-open"]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(q('.offer strong')!.textContent).toBe('Size özel teklif');
+    q('[data-k="offer-cta"]')!.click();
+    expect(q('.onote')!.textContent).toBe('Teklif şu anda açılamıyor.');
+    q('[data-k="offer-dismiss"]')!.click();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(net.calls.filter((c) => c.url.includes('/offers/imp1/event')).map((c) => (c.body as { type: string }).type)).toEqual(['shown', 'tapped', 'dismissed']);
+  });
+
+  it('renders chat offer messages as cards with events', async () => {
+    const handlers: Record<string, Array<(p: unknown) => void>> = {};
+    const socket: SocketLike = { connected: true, active: true, on: (e: string, fn: (p: unknown) => void) => void (handlers[e] ??= []).push(fn), emit: () => undefined, connect: () => undefined, disconnect: () => undefined };
+    const onOfferTapped = vi.fn();
+    start({}, { init: { inbox: false, onOfferTapped }, platform: { loadChat: vi.fn(async () => ({ createSession: (host) => createChatSession(host, () => socket) }) as ChatModule) } });
+    client.handleDeepLink('feeddesk://chat/c1');
+    await flush(30);
+    handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id: 'mo', conversationId: 'c1', sender: 'team', kind: 'offer', body: null, payload: offer, createdAt: '2026-11-24T12:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] } }));
+    expect(q('[data-msg="mo"] .offer strong')!.textContent).toBe('Size özel teklif');
+    q('[data-msg="mo"] [data-k="offer-cta"]')!.click();
+    expect(onOfferTapped).toHaveBeenCalledWith('winback', offer);
+    handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id: 'm9', conversationId: 'c1', sender: 'team', kind: 'text', body: 'x', payload: null, createdAt: '2026-11-24T12:01:00Z', readAt: null, senderName: 'Ayşe', attachments: [] } }));
+    expect(q('[data-msg="mo"] .offer')!.classList.contains('done')).toBe(true);
+    await flush();
+    expect(net.calls.filter((c) => c.url.includes('/offers/imp1/event')).map((c) => (c.body as { type: string }).type)).toEqual(['shown', 'tapped']);
+  });
+
+  it('lists my feedback on the home tab and opens its detail', async () => {
+    start({}, { init: { inbox: false } });
+    client.show('feedback');
+    await flush(10);
+    expect(q('.mine')!.hidden).toBe(false);
+    const row = q('[data-feedback="fb1"]')!;
+    expect(row.textContent).toContain('Kaydet çalışmıyor');
+    expect(row.textContent).toContain('İnceleniyor');
+    expect(row.textContent).toContain(BUNDLED_TR['myFeedback.replies']!.replace('{count}', '1'));
+    expect(q('.mine h3')!.textContent).toBe(BUNDLED_TR['myFeedback.title']);
+    row.click();
+    await flush(10);
+    expect(q('.dbody')!.textContent).toBe('Kaydet düğmesi tepki vermiyor');
+    expect(q('.back')!.hidden).toBe(false);
+  });
+
+  it('syncs closed/reopened system events with system rows', async () => {
+    const handlers: Record<string, Array<(p: unknown) => void>> = {};
+    const socket: SocketLike = { connected: true, active: true, on: (e: string, fn: (p: unknown) => void) => void (handlers[e] ??= []).push(fn), emit: () => undefined, connect: () => undefined, disconnect: () => undefined };
+    start({}, { init: { inbox: false }, platform: { loadChat: vi.fn(async () => ({ createSession: (host) => createChatSession(host, () => socket) }) as ChatModule) } });
+    client.handleDeepLink('feeddesk://chat/c1');
+    await flush(30);
+    const sys = (id: string, event: string) => handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id, conversationId: 'c1', sender: 'system', kind: 'system', body: null, payload: { event }, createdAt: '2026-11-24T12:00:00Z', readAt: null, senderName: null, attachments: [] } }));
+    sys('x1', 'closed');
+    expect(q('.closed')!.hidden).toBe(false);
+    expect(q('[data-msg="x1"]')!.textContent).toBe('Bu sohbet kapatıldı. Yeni bir mesaj yazarsanız yeniden açılır.');
+    sys('x2', 'reopened');
+    expect(q('.closed')!.hidden).toBe(true);
+    expect(q('[data-msg="x2"]')!.textContent).toBe(BUNDLED_TR['chat.reopened']);
+    handlers.ready!.forEach((fn) => fn({ endUserId: 'eu', teamOnline: false }));
+    expect(q('.cstat')!.textContent).toContain('çevrim dışıyız');
+  });
+
+  it('marketing toggle appears only for identified users and PATCHes on change', async () => {
+    start({ marketing: false }, { init: { inbox: false } });
+    client.show('feedback');
+    await flush();
+    expect(q('[role=switch]')).toBeNull();
+    client.hide();
+    client.identify('u1');
+    client.show('feedback');
+    await flush(10);
+    const sw = q('[role=switch]')!;
+    expect(q('.prefs')!.hidden).toBe(false);
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    expect(shadow().getElementById(sw.getAttribute('aria-labelledby')!)!.textContent).toBe('Teklif ve kampanya bildirimleri');
+    sw.click();
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    await flush(10);
+    expect(net.calls.find((c) => c.method === 'PATCH')!.body).toEqual({ marketingOptIn: true });
+    expect((net.calls.find((c) => c.url.endsWith('/identify'))!.body as { locale: string }).locale).toBe('tr');
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+  });
+});
