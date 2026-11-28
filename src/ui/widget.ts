@@ -1,3 +1,4 @@
+import { resolveTabScope } from '../core/tab-scope';
 import type { Translator } from '../i18n/translator';
 import type { Position, TabId, Theme } from '../types';
 import { brandTokens } from './color';
@@ -60,6 +61,7 @@ export class Widget {
   private live!: HTMLElement;
   private tabBar!: HTMLElement;
   private activeTab: TabId | null = null;
+  private scope: TabId[] | null = null;
   private badge: HTMLElement;
   private unread = 0;
   private notice: Notice | null = null;
@@ -206,12 +208,29 @@ export class Widget {
     this.noticeEl = el;
   }
 
+  private resolved(): { tabs: TabDef[]; restricted: boolean } {
+    const all = this.deps.tabs?.() ?? [];
+    const { tabs, restricted } = resolveTabScope(
+      all.map((x) => x.id),
+      this.scope,
+    );
+    return { tabs: all.filter((x) => tabs.includes(x.id)).sort((a, b) => tabs.indexOf(a.id) - tabs.indexOf(b.id)), restricted };
+  }
+
   private tabs(): TabDef[] {
-    return this.deps.tabs?.() ?? [];
+    return this.resolved().tabs;
+  }
+
+  private heading(view: View): string {
+    const t = this.deps.translator.t;
+    const tab = this.stack.length === 1 && this.activeTab && this.resolved().restricted ? this.tabs().find((x) => x.id === this.activeTab) : undefined;
+    return tab ? t(tab.labelKey) : view.title(t);
   }
 
   private renderTabs(): void {
     const tabs = this.tabs();
+    const view = this.currentView;
+    if (view) this.titleEl.textContent = this.heading(view);
     const visible = tabs.length > 1 && this.stack.length <= 1 && tabs.some((x) => x.id === this.activeTab);
     this.tabBar.hidden = !visible;
     if (!visible) {
@@ -282,11 +301,12 @@ export class Widget {
     this.tabBar.querySelector<HTMLElement>(`[data-tab="${id}"]`)?.focus();
   }
 
-  async open(targetId?: string, route: OpenRoute = {}): Promise<void> {
+  async open(targetId?: string, route: OpenRoute = {}, scope: TabId[] | null = null): Promise<void> {
     const token = ++this.opening;
     this.mount();
     await Promise.race([this.deps.prepare().catch(() => undefined), new Promise((r) => setTimeout(r, 2000))]);
     if (token !== this.opening) return;
+    this.scope = route.view ? null : scope;
     if (route.view) {
       const view = route.view();
       this.present(null, [view]);
@@ -294,8 +314,9 @@ export class Widget {
     }
     const tabs = this.tabs();
     let tab = targetId ? tabs.find((x) => x.id === targetId) : undefined;
-    const entry = !tab && targetId ? this.deps.entries().find((e) => e.id === targetId) : undefined;
-    if (entry) tab = tabs.find((x) => x.id === 'feedback');
+    const feedbackTab = tabs.find((x) => x.id === 'feedback');
+    const entry = !tab && targetId && (feedbackTab || !tabs.length) ? this.deps.entries().find((e) => e.id === targetId) : undefined;
+    if (entry) tab = feedbackTab;
     tab ??= tabs[0];
     const root = route.root && tab?.id === targetId ? route.root() : tab ? tab.create() : new HomeView(this.deps.entries);
     const extra = entry ? entry.createView() : tab?.id === targetId ? (route.child?.() ?? null) : null;
@@ -320,6 +341,7 @@ export class Widget {
   close(): void {
     this.opening++;
     if (!this.panel) return;
+    this.scope = null;
     this.clearStack();
     this.panel.remove();
     this.panel = null;
@@ -399,8 +421,6 @@ export class Widget {
   private renderTop(focus: boolean): void {
     const view = this.currentView;
     if (!view || !this.panel) return;
-    const t = this.deps.translator.t;
-    this.titleEl.textContent = view.title(t);
     this.backBtn.hidden = this.stack.length <= 1 || view.terminal === true;
     this.panel.classList.toggle('wide', view.wide === true);
     this.body.classList.toggle('fill', view.fill === true);

@@ -1,7 +1,7 @@
 import type { FeedDeskApi } from './client';
 import { SDK_VERSION } from '../version';
 
-const METHODS = ['init', 'identify', 'reset', 'show', 'hide', 'openChat', 'handleDeepLink', 'log', 'track', 'setScreen', 'setMarketingOptIn', 'on'] as const;
+const METHODS = ['init', 'identify', 'reset', 'show', 'hide', 'openChat', 'handleDeepLink', 'log', 'track', 'setScreen', 'setMarketingOptIn', 'on', 'mountSupportSection'] as const;
 type Method = (typeof METHODS)[number];
 
 export type GlobalFeedDesk = ((method: Method, ...args: unknown[]) => unknown) &

@@ -19,6 +19,8 @@ export const ICONS = {
   search: icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4'),
   plus: icon('M12 5v14M5 12h14'),
   chat: icon('M4 5h16v11H9l-5 4z'),
+  roadmap: icon('M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15'),
+  next: icon('M9 6l6 6-6 6'),
   mark: '<svg viewBox="200 200 624 624" width="28" height="28"><path d="M360 236H664A128 128 0 0 1 792 364V572A128 128 0 0 1 664 700H470L344 800C330 811 310 801 312 783L320 696C268 680 232 630 232 572V364A128 128 0 0 1 360 236Z" fill="currentColor"/><g fill="var(--fd-brand)"><rect x="344" y="344" width="72" height="264" rx="36"/><rect x="344" y="344" width="320" height="72" rx="36"/><rect x="344" y="460" width="216" height="72" rx="36"/></g><circle cx="648" cy="588" r="46" fill="#FF6B4A"/></svg>',
 };
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChatSession } from '../src/chat/session';
 import { retentionModule } from '../src/retention/module';
+import { supportModule } from '../src/support/module';
 import { BUNDLED_MESSAGES as BUNDLED_TR } from '../src/i18n/bundled';
 import type { SocketLike } from '../src/chat/realtime';
 import type { ChatModule } from '../src/chat/types';
@@ -27,6 +28,7 @@ interface Ctl {
   answer?: unknown;
   marketing?: boolean;
   voteGate?: Promise<void>;
+  identifyGate?: Promise<void>;
   inbox?: unknown[];
   changelog?: unknown[];
 }
@@ -34,6 +36,7 @@ interface Ctl {
 function handler(ctl: Ctl): Handler {
   return async (req: Recorded) => {
     const path = req.url.replace('https://api.test', '').split('?')[0]!;
+    if (path === '/sdk/v1/identify') await ctl.identifyGate;
     if (path === '/sdk/v1/identify') return { status: 200, body: { endUserId: 'eu', token: 'tok', expiresAt: future(), config: { features: ctl.features ?? FEATURES } } };
     if (path === '/sdk/v1/config') return { status: 200, body: { features: ctl.features ?? FEATURES } };
     if (path === '/sdk/v1/feedback' && req.method === 'POST') return { status: 201, body: { id: 'n1', number: 9 } };
@@ -85,6 +88,7 @@ function start(ctl: Ctl = {}, opts: { session?: boolean; platform?: Partial<Plat
     loadScreenshot: vi.fn(async () => Promise.reject(new Error('no'))),
     loadChat: vi.fn(async () => chatModule),
     loadRetention: vi.fn(async () => retentionModule),
+    loadSupport: vi.fn(async () => supportModule),
     ...opts.platform,
   };
   client = new FeedDeskClient(platform, store);
@@ -173,6 +177,166 @@ describe('tabs', () => {
     q('.back')!.click();
     await flush();
     expect(q('[role=tablist]')!.hidden).toBe(false);
+  });
+});
+
+describe('tab restriction', () => {
+  const tabIds = () => Array.from(shadow().querySelectorAll<HTMLElement>('[role=tab]')).map((t) => t.getAttribute('data-tab'));
+  const tabBarHidden = () => q('[role=tablist]')!.hidden;
+
+  it('exclusive show hides the tab bar and titles the single tab', async () => {
+    start({}, { init: { inbox: false } });
+    client.show('board');
+    await flush();
+    expect(tabBarHidden()).toBe(false);
+    expect(q('h2')!.textContent).toBe('Özellik istekleri');
+    client.show('board', { exclusive: true });
+    await flush();
+    expect(tabBarHidden()).toBe(true);
+    expect(q('h2')!.textContent).toBe('İstekler');
+    q<HTMLButtonElement>('.itm')!.click();
+    await flush();
+    expect(q('h2')!.textContent).toBe('Özellik istekleri');
+  });
+
+  it('show({ tabs }) keeps the requested order, removes duplicates and selects the first tab', async () => {
+    start({}, { init: { inbox: false } });
+    client.show({ tabs: ['changelog', 'board', 'changelog'] });
+    await flush();
+    expect(tabIds()).toEqual(['changelog', 'board']);
+    expect(q('[role=tab][aria-selected=true]')!.getAttribute('data-tab')).toBe('changelog');
+  });
+
+  it('a new show while open replaces the restriction and closing resets it', async () => {
+    start({}, { init: { inbox: false } });
+    client.show({ tabs: ['board', 'roadmap'] });
+    await flush();
+    expect(tabIds()).toEqual(['board', 'roadmap']);
+    client.show('changelog', { exclusive: true });
+    await flush();
+    expect(tabBarHidden()).toBe(true);
+    expect(q('h2')!.textContent).toBe('Yenilikler');
+    client.show('roadmap');
+    await flush();
+    expect(tabIds()).toEqual(['feedback', 'board', 'roadmap', 'changelog', 'chat']);
+    client.show('board', { exclusive: true });
+    await flush();
+    client.hide();
+    client.show();
+    await flush();
+    expect(tabIds()).toEqual(['feedback', 'board', 'roadmap', 'changelog', 'chat']);
+  });
+
+  it('deep links and openChat are unrestricted presents', async () => {
+    start({}, { init: { inbox: false } });
+    client.show('roadmap', { exclusive: true });
+    await flush();
+    expect(tabBarHidden()).toBe(true);
+    client.openChat();
+    await flush(20);
+    expect(tabIds()).toEqual(['feedback', 'board', 'roadmap', 'changelog', 'chat']);
+    expect(q('[role=tab][aria-selected=true]')!.getAttribute('data-tab')).toBe('chat');
+    client.show({ tabs: ['roadmap', 'board'] });
+    await flush();
+    expect(client.handleDeepLink('feeddesk://chat/c1')).toBe(true);
+    await flush(30);
+    expect(q('[data-view="chat-thread"]')).not.toBeNull();
+    q('.back')!.click();
+    await flush();
+    expect(tabIds()).toEqual(['feedback', 'board', 'roadmap', 'changelog', 'chat']);
+  });
+
+  it('falls back to all visible tabs with a warning when nothing requested is enabled', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    start({ features: { feedback: true, board: true, roadmap: false } }, { init: { inbox: false } });
+    client.show('chat', { exclusive: true });
+    await flush();
+    expect(tabIds()).toEqual(['feedback', 'board']);
+    expect(q('[role=tab][aria-selected=true]')!.getAttribute('data-tab')).toBe('feedback');
+    expect(q('h2')!.textContent).toBe('Size nasıl yardımcı olabiliriz?');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('none of the requested tabs (chat)'));
+    warn.mockRestore();
+  });
+});
+
+describe('support section', () => {
+  const mount = (options?: Parameters<FeedDeskClient['mountSupportSection']>[1]) => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const unmount = client.mountSupportSection(el, options);
+    return { el, unmount };
+  };
+  const section = () => document.querySelector('feeddesk-support')!.shadowRoot!;
+  const rows = () => Array.from(section().querySelectorAll<HTMLButtonElement>('button')).map((b) => b.getAttribute('data-tab'));
+
+  it('lists visible tabs with header, descriptions and accessible names, and opens an exclusive tab', async () => {
+    start({}, { init: { inbox: false } });
+    const { el, unmount } = mount();
+    await flush();
+    expect(section().querySelector('h2')!.textContent).toBe('Destek');
+    expect(rows()).toEqual(['feedback', 'board', 'roadmap', 'changelog', 'chat']);
+    const board = section().querySelector<HTMLButtonElement>('[data-tab=board]')!;
+    expect(section().getElementById(board.getAttribute('aria-labelledby')!)!.textContent).toBe('İstekler');
+    expect(section().getElementById(board.getAttribute('aria-describedby')!)!.textContent).toBe('Fikirlere oy verin, yenilerini önerin');
+    expect(section().querySelector('ul')!.getAttribute('aria-labelledby')).toBe(section().querySelector('h2')!.id);
+    board.click();
+    await flush();
+    expect(q('[role=tablist]')!.hidden).toBe(true);
+    expect(q('h2')!.textContent).toBe('İstekler');
+    unmount();
+    expect(el.querySelector('feeddesk-support')).toBeNull();
+  });
+
+  it('applies tabs, title, showTitle and showDescriptions options', async () => {
+    start({}, { init: { inbox: false } });
+    mount({ tabs: ['chat', 'feedback', 'chat'], title: 'Yardım', showTitle: false, showDescriptions: false });
+    await flush();
+    expect(rows()).toEqual(['chat', 'feedback']);
+    expect(section().querySelector('h2')).toBeNull();
+    expect(section().querySelector('ul')!.getAttribute('aria-label')).toBe('Yardım');
+    expect(section().querySelector('.t span')).toBeNull();
+    expect(section().querySelector('button')!.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('renders nothing when no requested tab is visible and re-renders when the config changes', async () => {
+    start({ features: { feedback: true } }, { init: { inbox: false } });
+    const { el } = mount({ tabs: ['chat'] });
+    await flush();
+    const host = el.querySelector<HTMLElement>('feeddesk-support')!;
+    expect(host.hidden).toBe(true);
+    expect(section().querySelector('h2')).toBeNull();
+    (client as unknown as { applyRemote(c: unknown): void }).applyRemote({ features: { feedback: true, chat: true } });
+    expect(host.hidden).toBe(false);
+    expect(rows()).toEqual(['chat']);
+  });
+
+  it('shows only feedback while the config is unknown', async () => {
+    let release!: () => void;
+    start({ identifyGate: new Promise<void>((r) => (release = r)) }, { session: false, init: { inbox: false } });
+    mount();
+    await flush();
+    expect(rows()).toEqual(['feedback']);
+    release();
+    await flush(20);
+    expect(rows()).toEqual(['feedback', 'board', 'roadmap', 'changelog', 'chat']);
+  });
+
+  it('shows the chat unread badge and follows RTL', async () => {
+    vi.useFakeTimers();
+    const chatReply = { id: 'n2', kind: 'chat_reply', title: 'Yeni yanıt', body: 'Merhaba', deepLink: 'feeddesk://chat/c1', payload: { type: 'chat', id: 'c1' }, createdAt: '2026-11-24T08:00:00Z' };
+    start({ inbox: [chatReply] });
+    mount();
+    await vi.advanceTimersByTimeAsync(2100);
+    const chat = section().querySelector<HTMLButtonElement>('[data-tab=chat]')!;
+    expect(chat.querySelector('.n [aria-hidden]')!.textContent).toBe('2');
+    expect(chat.getAttribute('aria-describedby')!.split(' ')).toHaveLength(2);
+    expect(section().getElementById(chat.getAttribute('aria-describedby')!.split(' ')[1]!)!.textContent).toBe('2 okunmamış');
+    client.destroy();
+    vi.useRealTimers();
+    start({}, { init: { inbox: false, language: 'ar' } });
+    mount();
+    await flush();
+    expect(section().querySelector('.fs')!.getAttribute('dir')).toBe('rtl');
   });
 });
 

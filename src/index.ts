@@ -11,6 +11,7 @@ export const npmPlatform: Platform = {
   loadScreenshot: () => import('./screenshot/module').then((m) => m.screenshotModule),
   loadChat: () => import('./chat/module').then((m) => m.chatModule),
   loadRetention: () => import('./retention/module').then((m) => m.retentionModule),
+  loadSupport: () => import('./support/module').then((m) => m.supportModule),
 };
 
 export function createFeedDesk(): FeedDeskClient {
@@ -25,6 +26,8 @@ export type { FeedDeskApi, Platform };
 export { FeedDeskApiError } from './api/errors';
 export { SDK_NAME, SDK_VERSION } from './version';
 export { parseDeepLink } from './core/deeplink';
+export type { ShowOptions, ShowScopeOptions } from './core/tab-scope';
+export type { SupportSectionOptions } from './ui/support';
 export type { DeepLink, DeepLinkType } from './core/deeplink';
 export { renderMarkdown } from './markdown/markdown';
 export type {

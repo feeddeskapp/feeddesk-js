@@ -49,6 +49,16 @@
         <button onclick="FeedDesk('openChat')">openChat()</button>
         <button onclick="FeedDesk('handleDeepLink', prompt('Deep link', 'feeddesk://changelog') || '')">handleDeepLink()</button>
       </div>
+      <div class="row" style="margin-top:8px">
+        <button onclick="FeedDesk('show', 'roadmap', { exclusive: true })">show('roadmap', { exclusive: true })</button>
+        <button onclick="FeedDesk('show', { tabs: ['chat', 'feedback'] })">show({ tabs: ['chat', 'feedback'] })</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Ayarlar</h2>
+      <p style="font-size:14px;margin:0 0 12px">Uygulamanızın ayarlar ekranına <code>mountSupportSection</code> ile hazır destek listesi ekleyin.</p>
+      <div id="support"></div>
     </section>
 
     <section>
@@ -96,6 +106,7 @@
       FeedDesk('on', 'close', show('close'));
       FeedDesk('on', 'submit', show('submit'));
       FeedDesk('on', 'unread', show('unread'));
+      FeedDesk('mountSupportSection', '#support');
 
       if (!key) {
         document.getElementById('missing-key').hidden = false;

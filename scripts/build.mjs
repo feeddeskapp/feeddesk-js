@@ -53,6 +53,13 @@ await build({
 
 await build({
   ...common,
+  entryPoints: [join(root, 'src/entries/support-global.ts')],
+  outfile: join(dist, 'feeddesk-support.js'),
+  format: 'iife',
+});
+
+await build({
+  ...common,
   minify: false,
   entryPoints: [join(root, 'src/index.ts')],
   outdir: join(dist, 'esm'),
@@ -93,6 +100,7 @@ const core = row('dist/feeddesk.js (core)', join(dist, 'feeddesk.js'));
 const shot = row('dist/feeddesk-screenshot.js (lazy)', join(dist, 'feeddesk-screenshot.js'));
 const chat = row('dist/feeddesk-chat.js (lazy)', join(dist, 'feeddesk-chat.js'));
 const retention = row('dist/feeddesk-retention.js (lazy)', join(dist, 'feeddesk-retention.js'));
+const support = row('dist/feeddesk-support.js (lazy)', join(dist, 'feeddesk-support.js'));
 let largestLocale = 0;
 for (const f of readdirSync(join(dist, 'i18n'))) {
   largestLocale = Math.max(largestLocale, row(`dist/i18n/${f}`, join(dist, 'i18n', f)));
@@ -101,11 +109,12 @@ const walk = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).is
 for (const f of walk(join(dist, 'esm')).filter((f) => f.endsWith('.js'))) row(relative(root, f), f);
 row('dist/cjs/index.cjs', join(dist, 'cjs/index.cjs'));
 
-const total = core + shot + chat + retention + largestLocale;
+const total = core + shot + chat + retention + support + largestLocale;
 console.log(`\n  core gzip  ${kb(core)} / budget ${kb(CORE_BUDGET)}`);
 console.log(`  chat gzip  ${kb(chat)} (lazy)`);
 console.log(`  retention gzip  ${kb(retention)} (lazy)`);
-console.log(`  total gzip ${kb(total)} (core + screenshot + chat + retention + one locale) / budget ${kb(TOTAL_BUDGET)}\n`);
+console.log(`  support gzip  ${kb(support)} (lazy)`);
+console.log(`  total gzip ${kb(total)} (core + screenshot + chat + retention + support + one locale) / budget ${kb(TOTAL_BUDGET)}\n`);
 if (core > CORE_BUDGET || total >= TOTAL_BUDGET) {
   console.error('Size budget exceeded');
   process.exit(1);

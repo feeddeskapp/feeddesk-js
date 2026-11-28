@@ -50,6 +50,9 @@ import { Emitter } from './emitter';
 import { Engagement } from './engagement';
 import { FeedbackService } from './feedback';
 import { createLocalStore, type KeyValueStore } from './storage';
+import type { SupportSectionDeps, SupportSectionOptions } from '../ui/support';
+import type { SupportHandle, SupportLoader } from '../support/types';
+import { FEEDBACK_TYPES, TAB_IDS, resolveTabScope, showRequest, supportTabs, visibleTabs, type ShowOptions, type ShowRequest, type ShowScopeOptions } from './tab-scope';
 import { UnreadCounter } from './unread';
 
 export interface Platform {
@@ -58,13 +61,15 @@ export interface Platform {
   loadScreenshot: ScreenshotLoader;
   loadChat?: ChatLoader;
   loadRetention?: RetentionLoader;
+  loadSupport?: SupportLoader;
 }
 
 export interface FeedDeskApi {
   init(options: InitOptions): void;
   identify(userId: string | null, traits?: UserTraits): void;
   reset(): void;
-  show(target?: TabId | FeedbackType | string): void;
+  show(target?: TabId | FeedbackType | string, options?: ShowScopeOptions): void;
+  show(options: ShowOptions): void;
   hide(): void;
   openChat(): void;
   handleDeepLink(url: string): boolean;
@@ -73,10 +78,9 @@ export interface FeedDeskApi {
   setScreen(name: string): void;
   setMarketingOptIn(optIn: boolean): void;
   on<K extends FeedDeskEventName>(event: K, callback: (payload: FeedDeskEventMap[K]) => void): () => void;
+  mountSupportSection(target: HTMLElement | string, options?: SupportSectionOptions): () => void;
 }
 
-const FEEDBACK_TYPES: FeedbackType[] = ['bug', 'feature', 'general'];
-const TAB_IDS: TabId[] = ['feedback', 'board', 'roadmap', 'changelog', 'chat'];
 const LEVELS: LogLevel[] = ['log', 'info', 'warn', 'error', 'debug'];
 const BACKGROUND_DELAY = 1500;
 const surveyKey = (id: string) => `feeddesk:survey-shown:${hash(id)}`;
@@ -137,6 +141,7 @@ export class FeedDeskClient implements FeedDeskApi {
   private warmed = false;
   private background: 'idle' | 'scheduled' | 'done' = 'idle';
   private timers: Array<() => void> = [];
+  private readonly sections = new Set<SupportHandle>();
 
   constructor(
     private readonly platform: Platform,
@@ -144,8 +149,10 @@ export class FeedDeskClient implements FeedDeskApi {
   ) {
     this.unread.onChange((n) => {
       this.rt?.widget.setUnread(n);
+      this.refreshSections();
       this.emitter.emit('unread', n);
     });
+    this.translator.onChange(() => this.refreshSections());
   }
 
   get initialized(): boolean {
@@ -253,16 +260,86 @@ export class FeedDeskClient implements FeedDeskApi {
     this.warmed = false;
   }
 
-  show(target?: TabId | FeedbackType | string): void {
-    if (!this.rt) return this.defer(() => this.show(target));
+  show(target?: TabId | FeedbackType | string, options?: ShowScopeOptions): void;
+  show(options: ShowOptions): void;
+  show(target?: TabId | FeedbackType | string | ShowOptions, options?: ShowScopeOptions): void {
+    this.showResolved(showRequest(target, options));
+  }
+
+  private showResolved(request: ShowRequest): void {
+    if (!this.rt) return this.defer(() => this.showResolved(request));
     const rt = this.rt;
-    const open = () => this.whenReady(rt.win, () => void rt.widget.open(target));
-    const needsConfig = typeof target === 'string' && (TAB_IDS as string[]).includes(target) && target !== 'feedback' && !this.remote?.features;
+    const { target: tab, scope } = request;
+    const open = () =>
+      this.whenReady(rt.win, () => {
+        this.warnScope(rt, scope);
+        void rt.widget.open(tab, {}, scope);
+      });
+    const wanted = scope ?? (tab ? [tab] : []);
+    const needsConfig = !this.remote?.features && wanted.some((x) => (TAB_IDS as string[]).includes(x) && x !== 'feedback');
     if (!needsConfig) return open();
     rt.identity
       .ensure()
       .catch(() => undefined)
       .then(open);
+  }
+
+  mountSupportSection(target: HTMLElement | string, options: SupportSectionOptions = {}): () => void {
+    let unmount: (() => void) | null = null;
+    let active = true;
+    const run = () => {
+      if (active) unmount = this.attachSupport(target, options);
+    };
+    if (this.rt) run();
+    else this.defer(run);
+    return () => {
+      active = false;
+      unmount?.();
+      unmount = null;
+    };
+  }
+
+  private attachSupport(target: HTMLElement | string, options: SupportSectionOptions): () => void {
+    const rt = this.rt!;
+    const el = typeof target === 'string' ? rt.win.document.querySelector<HTMLElement>(target) : target;
+    const load = this.platform.loadSupport;
+    if (!el || !load) {
+      rt.win.console?.warn?.(`[FeedDesk] mountSupportSection: ${el ? 'support module unavailable' : `target "${String(target)}" not found`}`);
+      return () => undefined;
+    }
+    const deps: SupportSectionDeps = {
+      translator: this.translator,
+      settings: () => this.widgetSettings(rt.options, this.translator.code),
+      rows: () => supportTabs(options.tabs, this.remote ? visibleTabs(this.features) : null),
+      unread: () => this.chatUnread(),
+      open: (tab) => this.show(tab, { exclusive: true }),
+    };
+    let section: SupportHandle | null = null;
+    let active = true;
+    if (!this.remote) void rt.identity.ensure().catch(() => undefined);
+    Promise.all([load(), this.prepareLocale().catch(() => undefined)])
+      .then(([module]) => {
+        if (!active || this.rt !== rt) return;
+        section = module.mount(el, options, deps);
+        this.sections.add(section);
+      })
+      .catch(() => rt.win.console?.warn?.('[FeedDesk] mountSupportSection: support module failed to load'));
+    return () => {
+      active = false;
+      if (!section) return;
+      this.sections.delete(section);
+      section.destroy();
+      section = null;
+    };
+  }
+
+  private refreshSections(): void {
+    this.sections.forEach((s) => s.render());
+  }
+
+  private warnScope(rt: Runtime, scope: TabId[] | null): void {
+    if (!scope || !this.remote || !resolveTabScope(visibleTabs(this.features), scope).fellBack) return;
+    rt.win.console?.warn?.(`[FeedDesk] show: none of the requested tabs (${scope.join(', ')}) are enabled for this project; showing all visible tabs`);
   }
 
   openChat(): void {
@@ -389,6 +466,8 @@ export class FeedDeskClient implements FeedDeskApi {
     this.timers.splice(0).forEach((cancel) => cancel());
     this.rt?.chat.destroy();
     this.rt?.widget.destroy();
+    this.sections.forEach((s) => s.destroy());
+    this.sections.clear();
     this.rt = null;
     this.pending = [];
     this.localeTask = null;
@@ -488,6 +567,7 @@ export class FeedDeskClient implements FeedDeskApi {
     rt.widget.update(settings);
     if (settings.showLauncher) this.whenReady(rt.win, () => rt.widget.mount());
     if (before !== JSON.stringify(this.features)) rt.widget.refreshTabs();
+    this.refreshSections();
   }
 
   private widgetSettings(options: InitOptions, code: string): WidgetSettings {

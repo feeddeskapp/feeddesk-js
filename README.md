@@ -48,6 +48,8 @@ The package ships ESM and CommonJS builds along with TypeScript types. In the ES
 | `identify(userId, traits?)` | Identifies the user. `traits`: `email`, `name`, `revenueCatAppUserId` and up to 50 custom keys. |
 | `reset()` | Clears the session for a user who signs out and generates a new anonymous identity. |
 | `show(target?)` | Opens the widget. Tab: `'feedback'`, `'board'`, `'roadmap'`, `'changelog'`, `'chat'`; or a form directly: `'bug'`, `'feature'`, `'general'`. If omitted, the first tab opens. |
+| `show(target, { exclusive: true })` | Opens the widget with only that tab (a form type restricts to `'feedback'`). The tab bar is hidden and the header shows the tab's name. |
+| `show({ tabs, tab?, type?, exclusive? })` | `show({ tabs: ['chat', 'feedback'] })` opens with only those tabs, in that order, first one selected. Tabs disabled for the project are dropped; if none is left, all visible tabs are shown and a console warning is logged. The restriction lasts until the widget closes; a new `show()` replaces it, and push/inbox opens, deep links and `openChat()` are unrestricted. |
 | `openChat()` | Opens the "Message us" tab (`show('chat')`). |
 | `handleDeepLink(url)` | Opens a `feeddesk://<type>/<id>` link (`chat`, `roadmap`, `feedback`, `changelog`). Returns `false` for an unrecognized link. The related in-app message is marked as seen. |
 | `hide()` | Closes the widget. |
@@ -55,6 +57,7 @@ The package ships ESM and CommonJS builds along with TypeScript types. In the ES
 | `track(event, data?)` | Adds an event breadcrumb. |
 | `setScreen(name)` | Sets the current screen name (`context.screen`). If omitted, `location.pathname` is used. |
 | `setMarketingOptIn(bool)` | Records the user's consent to offer/campaign notifications (`PATCH /sdk/v1/preferences`; Apple 4.5.4). |
+| `mountSupportSection(target, options?)` | Renders a ready-made "Support" list into `target` (an element or CSS selector) for your settings page and returns an unmount function. See [Support section](#support-section). |
 | `on(event, cb)` | Listens for the `'open'`, `'close'`, `'submit'` and `'unread'` (unread count) events. Returns a function that removes the subscription. |
 
 ### `init` options
@@ -73,6 +76,26 @@ The package ships ESM and CommonJS builds along with TypeScript types. In the ES
 | `capture` | `{ console: true, network: true, navigation: true, clicks: false }` | Which records to keep. |
 | `inbox` | `true` | If `false`, the in-app message inbox (`/sdk/v1/inbox`) is not checked on startup. |
 | `onOfferTapped(offeringId, offer)` | — | Called when "View offer" is tapped on a recovery offer card. There is no RevenueCat paywall on the web; your app opens the payment screen. If not provided, the card shows "The offer can't be opened right now." |
+
+### Support section
+
+A ready-made list for your own settings or help page: one row per tab enabled for the project (icon, title, short description), with the chat unread badge on "Message us". Tapping a row opens the widget restricted to that tab (`show(tab, { exclusive: true })`).
+
+```html
+<div id="support"></div>
+<script>
+  const unmount = FeedDesk.mountSupportSection('#support', { tabs: ['chat', 'feedback', 'board'] });
+</script>
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `tabs` | all visible tabs | Rows to show, in this order; tabs disabled for the project are dropped. If none is left, nothing is rendered. |
+| `title` | localized "Support" | Header text. |
+| `showTitle` | `true` | `false` hides the header (the list keeps it as its accessible label). |
+| `showDescriptions` | `true` | `false` hides the row descriptions. |
+
+Until the project config is known (cached or fetched), only the feedback row is shown. The list follows the widget's theme, brand color, language and right-to-left layout, uses `rem` sizes so it scales with the browser's font size, and lives in a Shadow DOM. Its code is in the `feeddesk-support.js` chunk, loaded only when a section is mounted.
 
 ## How it works
 
@@ -113,12 +136,13 @@ The package ships ESM and CommonJS builds along with TypeScript types. In the ES
 
 | File | gzip |
 |---|---|
-| `feeddesk.js` (core, including Turkish strings) | ~33 KB (budget 35 KB) |
+| `feeddesk.js` (core, including Turkish strings) | ~34 KB (budget 35 KB) |
 | `feeddesk-screenshot.js` (loaded only for screenshots) | ~11.9 KB |
 | `feeddesk-chat.js` (loaded only for chat) | ~23 KB |
 | `feeddesk-retention.js` (loaded only for surveys/offers) | ~2.6 KB |
+| `feeddesk-support.js` (loaded only for the support section) | ~3.3 KB |
 | `i18n/<code>.json` (active language only) | ~1–2 KB |
-| Total | ~72 KB (budget 100 KB) |
+| Total | ~78 KB (budget 100 KB) |
 
 `npm run build` prints the sizes and fails if the budget is exceeded.
 

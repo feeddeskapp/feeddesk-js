@@ -6,6 +6,7 @@ import type { Messages } from '../i18n/types';
 import { createScriptChatLoader } from '../chat/script-loader';
 import { createScriptChunkLoader } from '../core/chunk-loader';
 import { RETENTION_GLOBAL, type RetentionModule } from '../retention/types';
+import { SUPPORT_GLOBAL, type SupportModule } from '../support/types';
 import { createScriptScreenshotLoader } from '../screenshot/script-loader';
 import { DEFAULT_API_URL } from '../version';
 
@@ -28,6 +29,7 @@ import { DEFAULT_API_URL } from '../version';
     loadScreenshot: createScriptScreenshotLoader(base),
     loadChat: createScriptChatLoader(base),
     loadRetention: createScriptChunkLoader<RetentionModule>(`${base}feeddesk-retention.js`, RETENTION_GLOBAL),
+    loadSupport: createScriptChunkLoader<SupportModule>(`${base}feeddesk-support.js`, SUPPORT_GLOBAL),
   });
   const api = createGlobalApi(client);
   const queue = existing?.q;
