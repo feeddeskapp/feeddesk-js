@@ -121,6 +121,8 @@
   "offer.cta": "View offer",
   "offer.dismiss": "No, thanks",
   "offer.unavailable": "The offer can't be opened right now.",
+  "offer.buy": "Buy",
+  "offer.buyPrice": "Buy for {price}",
   "common.loading": "Loading…",
   "a11y.unread": "{count} unread",
   "a11y.new": "New",

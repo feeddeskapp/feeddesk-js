@@ -27,7 +27,8 @@ export interface InitOptions {
   privacy?: PrivacyOptions;
   capture?: CaptureOptions;
   inbox?: boolean;
-  onOfferTapped?: (offeringId: string, offer: OfferPayload) => void;
+  onOfferTapped?: (offeringId: string, offer: OfferPayload) => void | Promise<OfferResult | void>;
+  onOfferResult?: (offer: OfferPayload, result: OfferResult) => void;
 }
 
 export interface UserTraits {
@@ -262,7 +263,13 @@ export interface OfferPayload {
   title: string;
   message: string;
   impressionId: string;
+  purchaseMode: OfferPurchaseMode;
+  packageId: string | null;
 }
+
+export type OfferPurchaseMode = 'paywall' | 'direct';
+
+export type OfferResult = 'purchased' | 'cancelled' | 'unavailable';
 
 export interface SurveyAnswer {
   next: SurveyNext;

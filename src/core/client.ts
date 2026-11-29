@@ -224,7 +224,7 @@ export class FeedDeskClient implements FeedDeskApi {
     const board = new BoardState(new BoardService(api));
     const retention = new RetentionService(api);
     const prefs = new PreferencesService(api);
-    const offers = new OfferTracker(retention, () => options.onOfferTapped);
+    const offers = new OfferTracker(retention, () => options.onOfferTapped, () => options.onOfferResult);
     this.rt = { options, win, api, identity, feedback, widget, locale, content, seen, inbox, chat, engagement, board, prefs, retention, offers, myFeedback: new MyFeedbackService(api) };
     identity.onConfig((config) => this.applyRemote(config));
     this.collector.install(win, {
@@ -253,7 +253,7 @@ export class FeedDeskClient implements FeedDeskApi {
     rt.chat.destroy();
     rt.inbox.clear();
     rt.board = new BoardState(new BoardService(rt.api));
-    rt.offers = new OfferTracker(rt.retention, () => rt.options.onOfferTapped);
+    rt.offers = new OfferTracker(rt.retention, () => rt.options.onOfferTapped, () => rt.options.onOfferResult);
     rt.prefs.clear();
     this.unread.reset();
     rt.identity.reset();

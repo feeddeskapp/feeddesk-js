@@ -3,9 +3,9 @@ import { renderOfferCard } from '../src/retention/offer-card';
 import { asOffer, OfferTracker } from '../src/retention/offer-tracker';
 import type { RetentionApi } from '../src/retention/retention-service';
 import { SurveyFlow } from '../src/retention/survey-flow';
-import type { OfferPayload, SurveyAnswer } from '../src/types';
+import type { OfferPayload, OfferResult, SurveyAnswer } from '../src/types';
 
-const offer: OfferPayload = { offerId: 'o1', offeringId: 'winback', title: 'Size özel %50', message: '3 ay yarı fiyat', impressionId: 'imp1' };
+const offer: OfferPayload = { offerId: 'o1', offeringId: 'winback', title: 'Size özel %50', message: '3 ay yarı fiyat', impressionId: 'imp1', purchaseMode: 'paywall', packageId: null };
 
 function api(answer: Partial<SurveyAnswer> | Error = { next: 'thanks', offer: null, feedbackId: 'f1' }): RetentionApi & { calls: string[] } {
   const calls: string[] = [];
@@ -116,5 +116,75 @@ describe('OfferTracker and card', () => {
     expect(asOffer({ ...offer, extra: 1 })).toEqual(offer);
     expect(asOffer({ offeringId: 'x' })).toBeNull();
     expect(asOffer(null)).toBeNull();
+  });
+
+  it('treats a missing or unknown purchase mode as paywall and keeps direct offers', () => {
+    const { purchaseMode: _m, packageId: _p, ...legacy } = offer;
+    expect(asOffer(legacy)).toEqual(offer);
+    expect(asOffer({ ...legacy, purchaseMode: 'other', packageId: '' })).toEqual(offer);
+    expect(asOffer({ ...legacy, purchaseMode: 'direct', packageId: 'credit_1' })).toEqual({ ...offer, purchaseMode: 'direct', packageId: 'credit_1' });
+  });
+
+  it('hands a direct offer to onOfferTapped, or shows unavailable without one', () => {
+    const direct: OfferPayload = { ...offer, impressionId: 'imp2', purchaseMode: 'direct', packageId: 'credit_1' };
+    const onTap = vi.fn();
+    const card = renderOfferCard(direct, (k) => k, new OfferTracker(api(), () => onTap));
+    card.querySelector<HTMLButtonElement>('[data-k="offer-cta"]')!.click();
+    expect(onTap).toHaveBeenCalledWith('winback', direct);
+    const bare = renderOfferCard(direct, (k) => k, new OfferTracker(api(), () => undefined));
+    bare.querySelector<HTMLButtonElement>('[data-k="offer-cta"]')!.click();
+    expect(bare.querySelector('.onote')!.textContent).toBe('offer.unavailable');
+  });
+});
+
+describe('onOfferResult', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('forwards a purchase returned by onOfferTapped with the offer and reports purchased', async () => {
+    const a = api();
+    const onResult = vi.fn();
+    const tracker = new OfferTracker(a, () => async () => 'purchased' as OfferResult, () => onResult);
+    expect(tracker.tap(offer)).toBe('tapped');
+    await flush();
+    expect(onResult).toHaveBeenCalledWith(offer, 'purchased');
+    expect(a.calls).toEqual(['event:imp1:tapped', 'event:imp1:purchased']);
+  });
+
+  it('forwards cancelled without a purchased event', async () => {
+    const a = api();
+    const onResult = vi.fn();
+    const tracker = new OfferTracker(a, () => () => Promise.resolve<OfferResult>('cancelled'), () => onResult);
+    tracker.tap(offer);
+    await flush();
+    expect(onResult).toHaveBeenCalledWith(offer, 'cancelled');
+    expect(a.calls).toEqual(['event:imp1:tapped']);
+  });
+
+  it('stays silent for handlers that return nothing or reject', async () => {
+    const onResult = vi.fn();
+    new OfferTracker(api(), () => () => undefined, () => onResult).tap(offer);
+    new OfferTracker(api(), () => () => Promise.resolve(), () => onResult).tap(offer);
+    new OfferTracker(api(), () => () => Promise.reject(new Error('x')), () => onResult).tap(offer);
+    await flush();
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it('reports unavailable when nothing handles the tap', () => {
+    const onResult = vi.fn();
+    const tracker = new OfferTracker(api(), () => undefined, () => onResult);
+    expect(tracker.tap(offer)).toBe('unavailable');
+    expect(onResult).toHaveBeenCalledWith(offer, 'unavailable');
+  });
+
+  it('ignores a throwing listener', async () => {
+    const a = api();
+    const boom = () => {
+      throw new Error('boom');
+    };
+    const tracker = new OfferTracker(a, () => async () => 'purchased' as OfferResult, () => boom);
+    expect(tracker.tap(offer)).toBe('tapped');
+    await flush();
+    expect(a.calls).toEqual(['event:imp1:tapped', 'event:imp1:purchased']);
+    expect(new OfferTracker(api(), () => undefined, () => boom).tap(offer)).toBe('unavailable');
   });
 });

@@ -121,6 +121,8 @@
   "offer.cta": "Teklifi gör",
   "offer.dismiss": "Hayır, teşekkürler",
   "offer.unavailable": "Teklif şu anda açılamıyor.",
+  "offer.buy": "Satın al",
+  "offer.buyPrice": "{price} · Satın al",
   "common.loading": "Yükleniyor…",
   "a11y.unread": "{count} okunmamış",
   "a11y.new": "Yeni",

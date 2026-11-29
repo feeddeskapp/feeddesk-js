@@ -629,7 +629,7 @@ describe('retention and preferences', () => {
     expect(q('[data-k="offer-dismiss"]')!.textContent).toBe('Hayır, teşekkürler');
     q('[data-k="offer-cta"]')!.click();
     await vi.advanceTimersByTimeAsync(50);
-    expect(onOfferTapped).toHaveBeenCalledWith('winback', offer);
+    expect(onOfferTapped).toHaveBeenCalledWith('winback', { ...offer, purchaseMode: 'paywall', packageId: null });
     const events = net.calls.filter((c) => c.url.includes('/offers/imp1/event')).map((c) => (c.body as { type: string }).type);
     expect(events).toEqual(['shown', 'tapped']);
   });
@@ -705,7 +705,7 @@ describe('retention and preferences', () => {
     handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id: 'mo', conversationId: 'c1', sender: 'team', kind: 'offer', body: null, payload: offer, createdAt: '2026-11-24T12:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] } }));
     expect(q('[data-msg="mo"] .offer strong')!.textContent).toBe('Size özel teklif');
     q('[data-msg="mo"] [data-k="offer-cta"]')!.click();
-    expect(onOfferTapped).toHaveBeenCalledWith('winback', offer);
+    expect(onOfferTapped).toHaveBeenCalledWith('winback', { ...offer, purchaseMode: 'paywall', packageId: null });
     handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id: 'm9', conversationId: 'c1', sender: 'team', kind: 'text', body: 'x', payload: null, createdAt: '2026-11-24T12:01:00Z', readAt: null, senderName: 'Ayşe', attachments: [] } }));
     expect(q('[data-msg="mo"] .offer')!.classList.contains('done')).toBe(true);
     await flush();
