@@ -97,6 +97,16 @@ A ready-made list for your own settings or help page: one row per tab enabled fo
 
 Until the project config is known (cached or fetched), only the feedback row is shown. The list follows the widget's theme, brand color, language and right-to-left layout, uses `rem` sizes so it scales with the browser's font size, and lives in a Shadow DOM. Its code is in the `feeddesk-support.js` chunk, loaded only when a section is mounted.
 
+### Appearance
+
+Colors, corner radius and font come from the server: set them in the panel (Project settings → Widget appearance) or with the MCP tool `update_widget_appearance`. Changes apply on the next config refresh, no new release needed.
+
+- Separate light and dark palettes (`primary`, `onPrimary`, `accent`, `background`, `surface`, `text`, `mutedText`, `border`); the palette of the active mode is used, and `auto` follows the system setting live.
+- `cornerRadius` (0–28, default 12) scales every corner of the widget and support section; round elements stay round.
+- `fontFamily` is applied with a system font fallback. The widget does not download fonts: load the font on your site (for example with a Google Fonts `<link>`).
+- The `color` and `theme` init options (`data-color`, `data-theme`) win over the server settings.
+- Invalid values are ignored, and without an appearance the widget looks exactly as before.
+
 ## How it works
 
 - **Startup cost:** `init` only stores the settings, adds the launcher button and installs the console/fetch/XHR/history hooks. No network call is made while the page loads. `identify` runs in the background on first open, on first submission, or when `identify()` is called explicitly.
@@ -136,13 +146,13 @@ Until the project config is known (cached or fetched), only the feedback row is 
 
 | File | gzip |
 |---|---|
-| `feeddesk.js` (core, including Turkish strings) | ~34 KB (budget 35 KB) |
+| `feeddesk.js` (core, including Turkish strings) | ~34.9 KB (budget 35 KB) |
 | `feeddesk-screenshot.js` (loaded only for screenshots) | ~11.9 KB |
 | `feeddesk-chat.js` (loaded only for chat) | ~23 KB |
 | `feeddesk-retention.js` (loaded only for surveys/offers) | ~2.6 KB |
-| `feeddesk-support.js` (loaded only for the support section) | ~3.3 KB |
+| `feeddesk-support.js` (loaded only for the support section) | ~3.7 KB |
 | `i18n/<code>.json` (active language only) | ~1–2 KB |
-| Total | ~78 KB (budget 100 KB) |
+| Total | ~79 KB (budget 100 KB) |
 
 `npm run build` prints the sizes and fails if the budget is exceeded.
 

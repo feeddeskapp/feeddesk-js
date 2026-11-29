@@ -22,13 +22,13 @@ const TOOL_ICONS: Record<Tool | 'undo', string> = {
 const CSS = `
 .an{display:flex;flex-direction:column;gap:12px;height:100%;min-height:320px}
 .an-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.an-tool{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--fd-border);border-radius:10px;background:var(--fd-bg);font-size:13px;font-weight:600}
-.an-tool[aria-pressed=true]{background:var(--fd-accent);border-color:var(--fd-accent);color:#14213D}
+.an-tool{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--fd-border);border-radius:calc(10px*var(--fd-rs));background:var(--fd-bg);font-size:13px;font-weight:600}
+.an-tool[aria-pressed=true]{background:var(--fd-accent);border-color:var(--fd-accent);color:var(--fd-on-accent)}
 .an-tool[disabled]{opacity:.45;cursor:default}
 .an-sp{flex:1}
-.an-stage{position:relative;flex:1;min-height:220px;display:flex;align-items:center;justify-content:center;background:var(--fd-surface);border-radius:12px;overflow:hidden;padding:8px}
-.an-stage canvas{display:block;max-width:100%;max-height:100%;touch-action:none;cursor:crosshair;border-radius:6px;box-shadow:0 1px 6px rgba(0,0,0,.15)}
-.an-stage input{position:absolute;min-width:140px;padding:6px 8px;border:2px solid ${COLOR};border-radius:8px;background:#fff;color:#14213D;font:600 14px system-ui,sans-serif}
+.an-stage{position:relative;flex:1;min-height:220px;display:flex;align-items:center;justify-content:center;background:var(--fd-surface);border-radius:calc(12px*var(--fd-rs));overflow:hidden;padding:8px}
+.an-stage canvas{display:block;max-width:100%;max-height:100%;touch-action:none;cursor:crosshair;border-radius:calc(6px*var(--fd-rs));box-shadow:0 1px 6px rgba(0,0,0,.15)}
+.an-stage input{position:absolute;min-width:140px;padding:6px 8px;border:2px solid ${COLOR};border-radius:calc(8px*var(--fd-rs));background:#fff;color:#14213D;font:600 14px system-ui,sans-serif}
 .an-act{display:flex;gap:8px}
 .an-act .btn{flex:1}
 `;

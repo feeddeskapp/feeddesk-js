@@ -1,6 +1,6 @@
 import type { Translator } from '../i18n/translator';
 import type { TabId } from '../types';
-import { brandTokens } from './color';
+import { applyStyleVars, supportVars, themeTokens } from './appearance';
 import { h, svg, uid } from './dom';
 import { ICONS } from './icons';
 import { unreadBadge } from './views/common';
@@ -31,10 +31,10 @@ export const TAB_ICONS: Record<TabId, string> = {
 
 const STYLES = `
 :host{display:block}
-.fs{--b:#e2e5ec;--fg:#14213D;--mu:#5a6377;--bg:#fff;--ac:#FF6B4A;--br:#14213D;color:var(--fg);font:1rem/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;text-align:start}
+.fs{--rs:1;--b:#e2e5ec;--fg:#14213D;--mu:#5a6377;--bg:#fff;--ac:#FF6B4A;--br:#14213D;color:var(--fg);font:1rem/1.4 var(--ff,) system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;text-align:start}
 .fs[data-theme=dark]{--b:#27324c;--fg:#eef1f7;--mu:#a3abbe;--bg:#111a2e;--br:var(--ac)}
 h2{margin:0 0 .5em;padding-inline:1rem;font-size:.8125rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--mu)}
-ul{list-style:none;margin:0;padding:0;background:var(--bg);border:1px solid var(--b);border-radius:12px;overflow:hidden}
+ul{list-style:none;margin:0;padding:0;background:var(--bg);border:1px solid var(--b);border-radius:calc(12px*var(--rs));overflow:hidden}
 li+li{border-top:1px solid var(--b)}
 button{display:flex;align-items:center;gap:.75rem;width:100%;min-height:3rem;padding:.75rem 1rem;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
 button:hover{background:rgba(127,127,127,.08)}
@@ -46,7 +46,7 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
 .t{flex:1;min-width:0}
 .t strong{display:block;font-weight:600}
 .t span{display:block;color:var(--mu);font-size:.875rem;margin-top:.125rem}
-.n{min-width:1.25rem;height:1.25rem;padding:0 .375rem;border-radius:.625rem;background:var(--ac);color:#fff;font-size:.75rem;font-weight:700;line-height:1.25rem;text-align:center}
+.n{min-width:1.25rem;height:1.25rem;padding:0 .375rem;border-radius:.625rem;background:var(--ac);color:var(--acf,#fff);font-size:.75rem;font-weight:700;line-height:1.25rem;text-align:center}
 .c{color:var(--mu)}
 .fs[dir=rtl] .c{transform:scaleX(-1)}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -80,10 +80,9 @@ export class SupportSection {
     const s = this.shell;
     s.setAttribute('dir', settings.dir);
     s.setAttribute('lang', this.deps.translator.code);
-    s.setAttribute('data-theme', this.theme(settings));
-    const tokens = brandTokens(settings.color);
-    if (tokens && !tokens.dark) s.style.setProperty('--br', tokens.brand);
-    else s.style.removeProperty('--br');
+    const mode = this.theme(settings);
+    s.setAttribute('data-theme', mode);
+    applyStyleVars(s, supportVars(themeTokens(settings, mode)));
     const rows = this.deps.rows();
     this.host.hidden = rows.length === 0;
     if (!rows.length) return s.replaceChildren();

@@ -21,3 +21,8 @@ export function brandTokens(color: string): { brand: string; onBrand: string; da
   const l = luminance(rgb);
   return { brand: `rgb(${rgb.join(',')})`, onBrand: l > 0.45 ? '#14213D' : '#ffffff', dark: l < 0.06 };
 }
+
+export function contrastOn(rgb: [number, number, number]): string {
+  const l = luminance(rgb);
+  return (l + 0.05) / 0.0657 >= 1.05 / (l + 0.05) ? '#14213D' : '#ffffff';
+}

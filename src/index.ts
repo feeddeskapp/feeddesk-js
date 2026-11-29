@@ -31,6 +31,7 @@ export type { SupportSectionOptions } from './ui/support';
 export type { DeepLink, DeepLinkType } from './core/deeplink';
 export { renderMarkdown } from './markdown/markdown';
 export type {
+  AppearancePalette,
   BoardComment,
   BoardItem,
   BoardItemDetail,
@@ -65,4 +66,5 @@ export type {
   TabId,
   Theme,
   UserTraits,
+  WidgetAppearance,
 } from './types';

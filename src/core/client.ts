@@ -25,6 +25,7 @@ import type {
   TabId,
   UserTraits,
 } from '../types';
+import { parseAppearance } from '../ui/appearance';
 import { ICONS } from '../ui/icons';
 import type { HomeEntry, View, ViewContext } from '../ui/view';
 import { BoardDetailView, BoardView } from '../ui/views/board';
@@ -578,6 +579,8 @@ export class FeedDeskClient implements FeedDeskApi {
       position: options.position ?? w.position ?? 'bottom-right',
       showLauncher: options.showLauncher ?? w.showLauncher ?? true,
       dir: isRtl(code) ? 'rtl' : 'ltr',
+      localColor: options.color !== undefined,
+      appearance: parseAppearance(w.appearance),
     };
   }
 

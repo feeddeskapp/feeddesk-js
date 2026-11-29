@@ -1,7 +1,7 @@
 import { resolveTabScope } from '../core/tab-scope';
 import type { Translator } from '../i18n/translator';
-import type { Position, TabId, Theme } from '../types';
-import { brandTokens } from './color';
+import type { Position, TabId, Theme, WidgetAppearance } from '../types';
+import { applyStyleVars, themeTokens, widgetVars, type ThemeMode } from './appearance';
 import { focusables, h, svg, uid } from './dom';
 import { ICONS } from './icons';
 import { STYLES } from './styles';
@@ -15,6 +15,8 @@ export interface WidgetSettings {
   position: Position;
   showLauncher: boolean;
   dir: 'ltr' | 'rtl';
+  localColor: boolean;
+  appearance: WidgetAppearance;
 }
 
 export interface TabDef {
@@ -122,12 +124,6 @@ export class Widget {
     s.setAttribute('data-launcher', settings.showLauncher ? 'on' : 'off');
     s.setAttribute('dir', settings.dir);
     s.setAttribute('lang', this.deps.translator.code);
-    const tokens = brandTokens(settings.color);
-    if (tokens) {
-      s.style.setProperty('--fd-brand', tokens.brand);
-      s.style.setProperty('--fd-on-brand', tokens.onBrand);
-      s.setAttribute('data-brand', tokens.dark ? 'dark' : 'light');
-    }
     this.launcher.hidden = !settings.showLauncher;
     this.applyTheme();
     this.relabel();
@@ -140,10 +136,19 @@ export class Widget {
         this.media = win.matchMedia('(prefers-color-scheme: dark)');
         this.media.addEventListener?.('change', () => this.applyTheme());
       }
-      this.shell.setAttribute('data-theme', this.media.matches ? 'dark' : 'light');
+      this.applyColors(this.media.matches ? 'dark' : 'light');
     } else {
-      this.shell.setAttribute('data-theme', this.settings.theme === 'dark' ? 'dark' : 'light');
+      this.applyColors(this.settings.theme === 'dark' ? 'dark' : 'light');
     }
+  }
+
+  private applyColors(mode: ThemeMode): void {
+    const s = this.shell;
+    s.setAttribute('data-theme', mode);
+    const tokens = themeTokens(this.settings, mode);
+    applyStyleVars(s, widgetVars(tokens));
+    if (tokens.brandDark === null) s.removeAttribute('data-brand');
+    else s.setAttribute('data-brand', tokens.brandDark ? 'dark' : 'light');
   }
 
   private relabel(): void {

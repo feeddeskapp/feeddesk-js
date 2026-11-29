@@ -60,7 +60,24 @@ export interface RemoteConfig {
   project?: { id?: string; name?: string; brandColor?: string; defaultLanguage?: string };
   features?: { feedback?: boolean; chat?: boolean; board?: boolean; roadmap?: boolean; changelog?: boolean; retention?: boolean };
   privacy?: { piiMasking?: boolean };
-  widget?: { position?: Position; theme?: Theme; showLauncher?: boolean; shakeToOpen?: boolean };
+  widget?: { position?: Position; theme?: Theme; showLauncher?: boolean; shakeToOpen?: boolean; appearance?: WidgetAppearance | null };
+}
+
+export interface AppearancePalette {
+  primary?: string;
+  onPrimary?: string;
+  accent?: string;
+  background?: string;
+  surface?: string;
+  text?: string;
+  mutedText?: string;
+  border?: string;
+}
+
+export interface WidgetAppearance {
+  fontFamily: string | null;
+  cornerRadius: number | null;
+  colors: { light: AppearancePalette; dark: AppearancePalette };
 }
 
 export interface ConsoleEntry {
