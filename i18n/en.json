@@ -87,6 +87,8 @@
   "chat.subtitle.offline": "We're offline right now. Leave a message and we'll reply as soon as we can.",
   "chat.placeholder": "Write your message…",
   "chat.attach": "Attach file",
+  "chat.attachPhoto": "Choose photo",
+  "chat.attachPdf": "Choose PDF file",
   "chat.empty.title": "How can we help you?",
   "chat.empty.message": "Type your question and the team will reply.",
   "chat.typing": "{name} is typing…",

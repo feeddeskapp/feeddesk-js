@@ -87,6 +87,8 @@
   "chat.subtitle.offline": "Şu an çevrim dışıyız. Mesajınızı bırakın, en kısa sürede yanıtlayalım.",
   "chat.placeholder": "Mesajınızı yazın…",
   "chat.attach": "Dosya ekle",
+  "chat.attachPhoto": "Fotoğraf seç",
+  "chat.attachPdf": "PDF dosyası seç",
   "chat.empty.title": "Size nasıl yardımcı olabiliriz?",
   "chat.empty.message": "Sorunuzu yazın, ekip yanıtlasın.",
   "chat.typing": "{name} yazıyor…",
