@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Team chat messages can carry section buttons (`payload.actions`, targets `feedback`, `bug`, `feature`, `board`, `roadmap`, `changelog`); the chat thread shows one localized button per enabled section and tapping it opens that part of the widget like `show(target)`.
 - `show(tab, { exclusive: true })` and `show({ tabs: [...] })` open the widget with only the requested tabs (in the requested order); the tab bar hides and the header shows the tab name when one tab is left. Falls back to all visible tabs with a console warning when none of them is enabled.
 - `mountSupportSection(target, options?)` renders a ready-made "Support" list (icon, title, description, chat unread badge) for settings pages; options `tabs`, `title`, `showTitle`, `showDescriptions`. Loaded lazily from `feeddesk-support.js`.
 

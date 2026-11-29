@@ -52,7 +52,7 @@ import { FeedbackService } from './feedback';
 import { createLocalStore, type KeyValueStore } from './storage';
 import type { SupportSectionDeps, SupportSectionOptions } from '../ui/support';
 import type { SupportHandle, SupportLoader } from '../support/types';
-import { FEEDBACK_TYPES, TAB_IDS, resolveTabScope, showRequest, supportTabs, visibleTabs, type ShowOptions, type ShowRequest, type ShowScopeOptions } from './tab-scope';
+import { FEEDBACK_TYPES, TAB_IDS, resolveTabScope, showRequest, supportTabs, tabOf, visibleTabs, type ShowOptions, type ShowRequest, type ShowScopeOptions } from './tab-scope';
 import { UnreadCounter } from './unread';
 
 export interface Platform {
@@ -615,6 +615,11 @@ export class FeedDeskClient implements FeedDeskApi {
       onUnread: (n) => rt.engagement.chatUnread(n),
       onRead: (id) => rt.inbox.dropChat(id),
       offers: rt.offers,
+      canOpenSection: (target) => {
+        const tab = tabOf(target) as keyof Features;
+        return (TAB_IDS as string[]).includes(tab) && tab !== 'chat' && this.features[tab] === true;
+      },
+      openSection: (target) => this.show(target),
     };
   }
 

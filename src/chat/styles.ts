@@ -23,6 +23,13 @@ export const CHAT_STYLES = `
 .msg:not(.me) .bub{border-end-start-radius:6px}
 .fd[data-theme=dark][data-brand=dark] .msg.me .bub{background:var(--fd-accent);color:#14213D}
 .msg .meta{font-size:11px;color:var(--fd-muted);margin:2px 4px 0;display:flex;gap:6px;align-items:center}
+.acts{display:flex;flex-direction:column;gap:6px;margin-top:6px;align-self:stretch}
+.act{display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 12px;border:1px solid var(--fd-border);border-radius:12px;background:var(--fd-bg);color:var(--fd-brand);font:inherit;font-size:14px;font-weight:600;text-align:start;cursor:pointer}
+.act span{flex:1;min-width:0}
+.act .ic svg{width:18px;height:18px}
+.act:hover{background:var(--fd-surface)}
+.act:focus-visible{outline:2px solid var(--fd-accent);outline-offset:2px}
+.fd[data-theme=dark] .act{color:var(--fd-fg)}
 .msg.failed .bub{opacity:.7}
 .msg .meta .lnk{font-size:11px;padding:0;color:var(--fd-danger)}
 .att{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}

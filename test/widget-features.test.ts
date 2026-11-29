@@ -696,6 +696,26 @@ describe('retention and preferences', () => {
     expect(net.calls.filter((c) => c.url.includes('/offers/imp1/event')).map((c) => (c.body as { type: string }).type)).toEqual(['shown', 'tapped']);
   });
 
+  it('renders chat action buttons for visible sections and opens them', async () => {
+    const handlers: Record<string, Array<(p: unknown) => void>> = {};
+    const socket: SocketLike = { connected: true, active: true, on: (e: string, fn: (p: unknown) => void) => void (handlers[e] ??= []).push(fn), emit: () => undefined, connect: () => undefined, disconnect: () => undefined };
+    start({ features: { feedback: true, board: true, roadmap: false, changelog: true, chat: true } }, { init: { inbox: false }, platform: { loadChat: vi.fn(async () => ({ createSession: (host) => createChatSession(host, () => socket) }) as ChatModule) } });
+    client.handleDeepLink('feeddesk://chat/c1');
+    await flush(30);
+    const actions = ['board', 'roadmap', 'bug', 'chat', 'nope', 'board'].map((target) => ({ type: 'open', target }));
+    handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id: 'ma', conversationId: 'c1', sender: 'team', kind: 'text', body: null, payload: { actions: [...actions, { type: 'link', target: 'changelog' }] }, createdAt: '2026-11-24T12:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] } }));
+    const buttons = Array.from(shadow().querySelectorAll<HTMLButtonElement>('[data-msg="ma"] [data-k="action"]'));
+    expect(buttons.map((b) => b.dataset.target)).toEqual(['board', 'bug']);
+    expect(buttons.map((b) => b.textContent)).toEqual([BUNDLED_TR['tab.board'], BUNDLED_TR['type.bug.title']]);
+    expect(q('[data-msg="ma"] .bub')).toBeNull();
+    const show = vi.spyOn(client, 'show');
+    buttons[0]!.click();
+    await flush(20);
+    expect(show).toHaveBeenCalledWith('board');
+    expect(q('[data-view="chat-thread"]')).toBeNull();
+    expect(q('[role=tab][aria-selected=true]')!.getAttribute('data-tab')).toBe('board');
+  });
+
   it('lists my feedback on the home tab and opens its detail', async () => {
     start({}, { init: { inbox: false } });
     client.show('feedback');

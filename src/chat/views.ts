@@ -487,7 +487,26 @@ export class ChatThreadView implements View {
       who,
       m.body ? h('div', { class: 'bub' }, m.body) : null,
       m.attachments.length ? h('div', { class: 'att' }, ...m.attachments.map((a) => renderAttachment(a))) : null,
+      mine ? null : this.renderActions(m, t),
       h('div', { class: 'meta' }, ...meta),
+    );
+  }
+
+  private renderActions(m: ThreadMessage, t: Translate): HTMLElement | null {
+    const targets = chatActionTargets(m).filter((target) => this.host.canOpenSection(target));
+    if (!targets.length) return null;
+    return h(
+      'div',
+      { class: 'acts' },
+      ...targets.map((target) =>
+        h(
+          'button',
+          { class: 'act', type: 'button', 'data-k': 'action', 'data-target': target, onclick: () => this.host.openSection(target) },
+          svg(ACTION_ICONS[target]),
+          h('span', null, t(actionLabelKey(target))),
+          svg(ICONS.next, 'ic flip'),
+        ),
+      ),
     );
   }
 
@@ -520,6 +539,34 @@ export class ChatThreadView implements View {
     if (this.conversationId) this.controller.setActive(null);
     this.ctx = null;
   }
+}
+
+type ChatActionTarget = 'feedback' | 'bug' | 'feature' | 'board' | 'roadmap' | 'changelog';
+
+const ACTION_ICONS: Record<ChatActionTarget, string> = {
+  feedback: ICONS.general,
+  bug: ICONS.bug,
+  feature: ICONS.feature,
+  board: ICONS.up,
+  roadmap: ICONS.roadmap,
+  changelog: ICONS.star,
+};
+
+function actionLabelKey(target: ChatActionTarget): string {
+  return target === 'bug' || target === 'feature' ? `type.${target}.title` : `tab.${target}`;
+}
+
+export function chatActionTargets(m: Pick<ThreadMessage, 'kind' | 'sender' | 'payload'>): ChatActionTarget[] {
+  if (m.kind !== 'text' || m.sender !== 'team') return [];
+  const actions = (m.payload as { actions?: unknown } | null)?.actions;
+  if (!Array.isArray(actions)) return [];
+  const targets: ChatActionTarget[] = [];
+  for (const a of actions) {
+    const target = (a as { type?: unknown; target?: unknown } | null)?.target;
+    if ((a as { type?: unknown } | null)?.type !== 'open' || typeof target !== 'string' || !Object.prototype.hasOwnProperty.call(ACTION_ICONS, target)) continue;
+    if (!targets.includes(target as ChatActionTarget)) targets.push(target as ChatActionTarget);
+  }
+  return targets;
 }
 
 function systemText(m: ThreadMessage, t: Translate): string {

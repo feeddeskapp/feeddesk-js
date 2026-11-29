@@ -122,6 +122,8 @@ function setup(handler: Handler) {
     onUnread: (n) => unread.push(n),
     onRead: (id) => reads.push(id),
     offers: new OfferTracker({ offerEvent: async () => undefined }, () => undefined),
+    canOpenSection: () => true,
+    openSection: () => undefined,
   };
   const sockets: FakeSocket[] = [];
   const controller = new ChatController(host, (url, options) => {

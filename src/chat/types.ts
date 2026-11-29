@@ -21,6 +21,8 @@ export interface ChatHost {
   onUnread(total: number): void;
   onRead(conversationId: string): void;
   offers: OfferTracker;
+  canOpenSection(target: string): boolean;
+  openSection(target: string): void;
 }
 
 export interface ChatSession {
