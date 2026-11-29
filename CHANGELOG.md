@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Chat is a single continuous thread: no conversation list or "New chat" button, the composer is always visible, and a date divider marks where a new conversation starts. The SDK uses `GET/POST /sdk/v1/chat/messages` and `POST /sdk/v1/chat/read`; the `Conversation` type is no longer exported and the client `typing` event has an empty payload.
 - The widget and support section apply the remote `widget.appearance` from the project config (light/dark palettes, corner radius, font family); the `color` and `theme` init options still win, invalid values are ignored and an empty appearance looks as before. New exported types `WidgetAppearance` and `AppearancePalette`.
 - Team chat messages can carry section buttons (`payload.actions`, targets `feedback`, `bug`, `feature`, `board`, `roadmap`, `changelog`); the chat thread shows one localized button per enabled section and tapping it opens that part of the widget like `show(target)`.
 - `show(tab, { exclusive: true })` and `show({ tabs: [...] })` open the widget with only the requested tabs (in the requested order); the tab bar hides and the header shows the tab name when one tab is left. Falls back to all visible tabs with a console warning when none of them is enabled.

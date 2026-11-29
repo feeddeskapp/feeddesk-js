@@ -214,18 +214,6 @@ export interface ChatStatus {
   businessHours: unknown;
 }
 
-export type ConversationStatus = 'open' | 'closed' | string;
-
-export interface Conversation {
-  id: string;
-  status: ConversationStatus;
-  subject: string | null;
-  lastMessageAt?: string | null;
-  lastMessagePreview?: string | null;
-  unread: number;
-  createdAt?: string;
-}
-
 export interface ChatAttachment {
   id: string;
   kind: string;
@@ -255,6 +243,7 @@ export interface MessagePage {
   items: ChatMessage[];
   hasMore: boolean;
   nextBefore: string | null;
+  unread?: number;
 }
 
 export type SurveyReason = 'too_expensive' | 'not_using' | 'missing_feature' | 'technical_issue' | 'other';

@@ -62,12 +62,22 @@ function handler(ctl: Ctl): Handler {
     if (/^\/sdk\/v1\/surveys\/[^/]+\/answer$/.test(path)) return { status: 200, body: ctl.answer ?? { next: 'thanks', offer: null, feedbackId: 'f9' } };
     if (/^\/sdk\/v1\/offers\/[^/]+\/event$/.test(path)) return { status: 200, body: { ok: true } };
     if (path === '/sdk/v1/chat/status') return { status: 200, body: { enabled: true, online: true, businessHours: null } };
-    if (path === '/sdk/v1/conversations') return { status: 200, body: { items: [{ id: 'c1', status: 'open', subject: 'Ödeme', unread: 2, lastMessageAt: '2026-11-24T10:00:00Z', lastMessagePreview: 'Merhaba' }] } };
-    if (path.startsWith('/sdk/v1/conversations/c1/messages'))
-      return { status: 200, body: { items: [{ id: 'm1', conversationId: 'c1', sender: 'team', kind: 'text', body: 'Merhaba', payload: null, createdAt: '2026-11-24T10:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] }], hasMore: false, nextBefore: null } };
-    if (path === '/sdk/v1/conversations/c1/messages' && req.method === 'POST')
+    if (path === '/sdk/v1/chat/messages' && req.method === 'POST')
       return { status: 201, body: { id: 'm5', conversationId: 'c1', sender: 'end_user', kind: 'text', body: (req.body as { body: string }).body, payload: null, createdAt: '2026-11-25T10:00:00Z', readAt: null, senderName: null, attachments: [] } };
-    if (path === '/sdk/v1/conversations/c1/read') return { status: 200, body: { ok: true } };
+    if (path.startsWith('/sdk/v1/chat/messages'))
+      return {
+        status: 200,
+        body: {
+          items: [
+            { id: 'm0', conversationId: 'c0', sender: 'end_user', kind: 'text', body: 'Eski soru', payload: null, createdAt: '2026-10-02T09:00:00Z', readAt: '2026-10-02T09:05:00Z', senderName: null, attachments: [] },
+            { id: 'm1', conversationId: 'c1', sender: 'team', kind: 'text', body: 'Merhaba', payload: null, createdAt: '2026-11-24T10:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] },
+          ],
+          hasMore: false,
+          nextBefore: null,
+          unread: 2,
+        },
+      };
+    if (path === '/sdk/v1/chat/read') return { status: 200, body: { ok: true } };
     return { status: 404, body: { code: 'NOT_FOUND' } };
   };
 }
@@ -406,15 +416,20 @@ describe('lazy chat chunk', () => {
     client.openChat();
     await flush(20);
     expect(platform.loadChat).toHaveBeenCalledTimes(1);
-    expect(q('[data-view="chat-home"]')).not.toBeNull();
+    expect(q('[data-view="chat-thread"]')).not.toBeNull();
+    expect(q('[data-k="new"]')).toBeNull();
     expect(q('.cstat')!.textContent).toContain('Ekip çevrim içi');
-    expect(q('[data-conv="c1"]')!.textContent).toContain('Ödeme');
-    q('[data-conv="c1"]')!.click();
-    await flush(20);
+    expect(q('textarea[data-k="composer"]')).not.toBeNull();
+    expect(q('[role=log]')!.textContent).toContain('Eski soru');
     expect(q('[role=log]')!.textContent).toContain('Merhaba');
+    const dividers = shadow().querySelectorAll('[data-k="conversation-divider"]');
+    expect(dividers).toHaveLength(1);
+    expect(dividers[0]!.textContent).toBe(new Intl.DateTimeFormat('tr', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date('2026-11-24T10:00:00Z')));
+    expect(dividers[0]!.nextElementSibling!.getAttribute('data-msg')).toBe('m1');
     expect(q('.bd')!.classList.contains('fill')).toBe(true);
     await tick(350);
-    expect(paths()).toContain('POST /sdk/v1/conversations/c1/read');
+    expect(paths()).toContain('POST /sdk/v1/chat/read');
+    expect(paths().some((p) => p.includes('/conversations'))).toBe(false);
   });
 
   it('shows a retry state when the chunk fails to load', async () => {
@@ -425,7 +440,7 @@ describe('lazy chat chunk', () => {
     expect(q('[role=alert]')!.textContent).toContain('Bir şeyler ters gitti');
     q('[data-k="retry"]')!.click();
     await flush(20);
-    expect(q('[data-view="chat-home"]')).not.toBeNull();
+    expect(q('[data-view="chat-thread"]')).not.toBeNull();
   });
 
   it('injects the chunk script once and resolves its global', async () => {
@@ -472,11 +487,12 @@ describe('chat thread UI', () => {
     expect(q('[data-k="attach"]')!.getAttribute('aria-label')).toBe('Dosya ekle');
     ta.value = 'Teşekkürler';
     ta.dispatchEvent(new Event('input'));
-    expect(emitted).toContainEqual(['typing', { conversationId: 'c1' }]);
+    expect(emitted).toContainEqual(['typing', {}]);
     ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await flush(20);
-    const post = net.calls.find((c) => c.method === 'POST' && c.url.endsWith('/conversations/c1/messages'))!;
-    expect(post.body).toEqual({ body: 'Teşekkürler' });
+    const post = net.calls.find((c) => c.method === 'POST' && c.url.endsWith('/sdk/v1/chat/messages'))!;
+    expect(post.body).toMatchObject({ body: 'Teşekkürler' });
+    expect((post.body as { context?: unknown }).context).toBeTruthy();
     fire('message', { conversationId: 'c1', message: { id: 'm5', conversationId: 'c1', sender: 'end_user', kind: 'text', body: 'Teşekkürler', payload: null, createdAt: '2026-11-25T10:00:00Z', readAt: null, senderName: null, attachments: [] } });
     expect(shadow().querySelectorAll('[data-msg="m5"]')).toHaveLength(1);
     expect(q('.closed')!.hidden).toBe(true);
@@ -741,7 +757,7 @@ describe('retention and preferences', () => {
     const sys = (id: string, event: string) => handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id, conversationId: 'c1', sender: 'system', kind: 'system', body: null, payload: { event }, createdAt: '2026-11-24T12:00:00Z', readAt: null, senderName: null, attachments: [] } }));
     sys('x1', 'closed');
     expect(q('.closed')!.hidden).toBe(false);
-    expect(q('[data-msg="x1"]')!.textContent).toBe('Bu sohbet kapatıldı. Yeni bir mesaj yazarsanız yeniden açılır.');
+    expect(q('[data-msg="x1"]')!.textContent).toBe('Sohbet kapatıldı. Yeni bir mesaj yazarak devam edebilirsiniz.');
     sys('x2', 'reopened');
     expect(q('.closed')!.hidden).toBe(true);
     expect(q('[data-msg="x2"]')!.textContent).toBe(BUNDLED_TR['chat.reopened']);

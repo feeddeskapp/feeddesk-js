@@ -1,12 +1,12 @@
 import type { Translate } from '../i18n/translator';
 import { renderOfferCard } from '../retention/offer-card';
 import { asOffer } from '../retention/offer-tracker';
-import type { ChatAttachment, Conversation } from '../types';
+import type { ChatAttachment } from '../types';
 import { h, svg, uid } from '../ui/dom';
-import { formatStamp } from '../ui/format';
+import { formatDate, formatStamp } from '../ui/format';
 import { ICONS } from '../ui/icons';
 import type { View, ViewContext } from '../ui/view';
-import { spinner, unreadBadge } from '../ui/views/common';
+import { spinner } from '../ui/views/common';
 import { ACCEPTED_FILES, MAX_FILE_BYTES, type ChatController, type ChatEvent } from './controller';
 import type { ThreadMessage } from './store';
 import { CHAT_STYLES } from './styles';
@@ -27,102 +27,6 @@ function statusLine(controller: ChatController, t: Translate): HTMLElement {
   return el;
 }
 
-export interface ChatViewFactory {
-  thread(conversationId: string | null): View;
-}
-
-export class ChatHomeView implements View {
-  readonly id = 'chat';
-  private off: Array<() => void> = [];
-  private ctx: ViewContext | null = null;
-  private root: HTMLElement | null = null;
-
-  constructor(
-    private readonly controller: ChatController,
-    private readonly host: ChatHost,
-    private readonly views: ChatViewFactory,
-  ) {}
-
-  title(t: Translate): string {
-    return t('chat.title');
-  }
-
-  render(ctx: ViewContext): HTMLElement {
-    this.unbind();
-    this.ctx = ctx;
-    ensureStyles(ctx.root);
-    this.root = h('div', { 'data-view': 'chat-home' });
-    this.paint();
-    this.off.push(
-      this.controller.on((e: ChatEvent) => {
-        if (e.type === 'conversations' || e.type === 'status') this.paint();
-      }),
-    );
-    void this.controller.loadStatus();
-    void this.controller.refreshConversations().catch(() => undefined);
-    return this.root;
-  }
-
-  private paint(): void {
-    const ctx = this.ctx;
-    const root = this.root;
-    if (!ctx || !root) return;
-    const { t } = ctx;
-    const focusedId = ctx.root.activeElement?.getAttribute('data-conv');
-    const items = this.controller.conversations.items;
-    const children: HTMLElement[] = [
-      statusLine(this.controller, t),
-      h(
-        'button',
-        { class: 'btn', type: 'button', 'data-k': 'new', onclick: () => ctx.navigate(this.views.thread(null)) },
-        svg(ICONS.plus),
-        h('span', null, t('chat.new')),
-      ),
-    ];
-    if (!this.controller.conversations.loaded) {
-      children.push(spinner(t));
-    } else if (!items.length) {
-      children.push(h('div', { class: 'empty' }, h('strong', null, t('chat.empty.title')), h('p', null, t('chat.empty.message'))));
-    } else {
-      children.push(h('ul', { class: 'convs', 'aria-label': t('chat.title') }, ...items.map((c) => h('li', null, this.row(c, t)))));
-    }
-    root.replaceChildren(...children);
-    if (focusedId) root.querySelector<HTMLElement>(`[data-conv="${focusedId}"]`)?.focus();
-  }
-
-  private row(c: Conversation, t: Translate): HTMLElement {
-    const ctx = this.ctx!;
-    const title = c.subject || c.lastMessagePreview || t('chat.title');
-    const btn = h(
-      'button',
-      { class: `conv${c.unread ? ' unread' : ''}`, type: 'button', 'data-conv': c.id, onclick: () => ctx.navigate(this.views.thread(c.id)) },
-      h(
-        'span',
-        { class: 'tx' },
-        h('strong', null, title),
-        c.subject && c.lastMessagePreview ? h('span', { class: 'pv' }, c.lastMessagePreview) : null,
-      ),
-      h(
-        'span',
-        null,
-        h('time', { datetime: c.lastMessageAt ?? '' }, formatStamp(c.lastMessageAt, this.host.locale())),
-        c.unread ? unreadBadge(t, c.unread, 'cnt') : null,
-      ),
-    );
-    return btn;
-  }
-
-  private unbind(): void {
-    this.off.splice(0).forEach((f) => f());
-  }
-
-  destroy(): void {
-    this.unbind();
-    this.ctx = null;
-    this.root = null;
-  }
-}
-
 interface PendingFile {
   key: string;
   name: string;
@@ -133,6 +37,7 @@ interface PendingFile {
 const NEAR_BOTTOM = 80;
 
 export class ChatThreadView implements View {
+  readonly id = 'chat';
   readonly fill = true;
   private off: Array<() => void> = [];
   private ctx: ViewContext | null = null;
@@ -148,23 +53,16 @@ export class ChatThreadView implements View {
   private draft = '';
   private typingTimer: ReturnType<typeof setTimeout> | null = null;
   private loadingOlder = false;
-  private starting = false;
   private error: string | null = null;
   private seq = 0;
 
   constructor(
-    private conversationId: string | null,
     private readonly controller: ChatController,
     private readonly host: ChatHost,
   ) {}
 
-  get id(): string {
-    return this.conversationId ? `chat:${this.conversationId}` : 'chat:new';
-  }
-
   title(t: Translate): string {
-    const c = this.conversationId ? this.controller.conversations.get(this.conversationId) : undefined;
-    return c?.subject || t('chat.title');
+    return t('chat.title');
   }
 
   render(ctx: ViewContext): HTMLElement {
@@ -183,17 +81,14 @@ export class ChatThreadView implements View {
     this.paintClosed();
     this.off.push(this.controller.on((e) => this.onEvent(e)));
     void this.controller.loadStatus();
-    if (this.conversationId) {
-      const id = this.conversationId;
-      this.controller.setActive(id);
-      const store = this.controller.thread(id);
-      if (!store.loaded) void this.controller.loadLatest(id).catch(() => this.showError(t('error.generic')));
-      else void this.controller.loadLatest(id).catch(() => undefined);
-      if (!this.controller.conversations.loaded) void this.controller.refreshConversations().catch(() => undefined);
-    }
+    this.controller.setActive(true);
+    const loaded = this.controller.thread.loaded;
+    void this.controller.loadLatest().catch(() => {
+      if (!loaded) this.showError(t('error.generic'));
+    });
     const doc = ctx.root.host.ownerDocument;
     const onVisible = () => {
-      if (doc.visibilityState === 'visible' && this.conversationId) this.controller.markRead(this.conversationId);
+      if (doc.visibilityState === 'visible') this.controller.markRead();
     };
     doc.addEventListener('visibilitychange', onVisible);
     this.off.push(() => doc.removeEventListener('visibilitychange', onVisible));
@@ -232,7 +127,7 @@ export class ChatThreadView implements View {
         this.draft = el.value;
         this.autosize();
         this.updateSend();
-        if (this.conversationId && el.value.trim()) this.controller.typing(this.conversationId);
+        if (el.value.trim()) this.controller.typing();
       },
       onkeydown: (e: Event) => {
         const k = e as KeyboardEvent;
@@ -267,10 +162,8 @@ export class ChatThreadView implements View {
   }
 
   private canSend(): boolean {
-    if (this.starting || this.files.some((f) => f.state === 'uploading')) return false;
-    const text = this.draft.trim();
-    const ready = this.files.some((f) => f.state === 'ready');
-    return this.conversationId ? Boolean(text) || ready : Boolean(text);
+    if (this.files.some((f) => f.state === 'uploading')) return false;
+    return Boolean(this.draft.trim()) || this.files.some((f) => f.state === 'ready');
   }
 
   private updateSend(): void {
@@ -352,46 +245,23 @@ export class ChatThreadView implements View {
     }
     this.paintChips();
     this.showError(null);
-    if (!this.conversationId) {
-      this.starting = true;
-      this.updateSend();
-      try {
-        const { conversationId } = await this.controller.startConversation(body, attachments);
-        this.conversationId = conversationId;
-        this.controller.setActive(conversationId);
-        this.paintLog(true);
-      } catch {
-        this.draft = body;
-        if (this.input) this.input.value = body;
-        this.showError(ctx.t(this.host.isOnline() ? 'error.generic' : 'error.offline'));
-      } finally {
-        this.starting = false;
-        this.updateSend();
-      }
-      return;
-    }
+    this.updateSend();
     try {
-      await this.controller.send(this.conversationId, body, attachments);
+      await this.controller.send(body, attachments);
     } catch {
       this.showError(ctx.t(this.host.isOnline() ? 'error.generic' : 'error.offline'));
     }
   }
 
   private onEvent(e: ChatEvent): void {
-    const id = this.conversationId;
     if (e.type === 'status') {
       const next = statusLine(this.controller, this.ctx!.t);
       this.statusEl?.replaceWith(next);
       this.statusEl = next;
-      return;
-    }
-    if (!id) return;
-    if (e.type === 'thread' && e.conversationId === id) {
+    } else if (e.type === 'thread') {
       this.paintLog(false);
       this.paintClosed();
-    } else if (e.type === 'conversations') {
-      this.paintClosed();
-    } else if (e.type === 'typing' && e.conversationId === id) {
+    } else if (e.type === 'typing') {
       this.showTyping(e.name);
     }
   }
@@ -416,8 +286,7 @@ export class ChatThreadView implements View {
 
   private paintClosed(): void {
     if (!this.closedEl) return;
-    const c = this.conversationId ? this.controller.conversations.get(this.conversationId) : undefined;
-    this.closedEl.hidden = c?.status !== 'closed';
+    this.closedEl.hidden = !this.controller.isClosed();
   }
 
   private paintLog(forceBottom: boolean): void {
@@ -427,24 +296,33 @@ export class ChatThreadView implements View {
     const { t } = ctx;
     const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < NEAR_BOTTOM;
     const prevTop = log.scrollTop;
-    const store = this.conversationId ? this.controller.thread(this.conversationId) : null;
+    const store = this.controller.thread;
     const nodes: HTMLElement[] = [];
-    if (!store || (store.loaded && !store.messages.length)) {
-      nodes.push(h('div', { class: 'empty' }, h('p', null, t('chat.empty.message'))));
-    } else if (!store.loaded) {
+    if (!store.loaded) {
       nodes.push(spinner(t));
+    } else if (!store.messages.length) {
+      nodes.push(h('div', { class: 'empty' }, h('p', null, t('chat.empty.message'))));
     } else {
       if (store.hasMore) nodes.push(spinner(t, 'more'));
       const lastMine = [...store.messages].reverse().find((m) => m.sender === 'end_user' && !m.local);
       let prevSender = '';
+      let prevConversation: string | null = null;
       for (const m of store.messages) {
-        const node = this.renderMessage(m, t, prevSender !== m.sender + (m.senderName ?? ''), m === lastMine);
+        const newConversation = prevConversation !== null && Boolean(m.conversationId) && m.conversationId !== prevConversation;
+        if (newConversation) nodes.push(this.renderDivider(m));
+        const node = this.renderMessage(m, t, newConversation || prevSender !== m.sender + (m.senderName ?? ''), m === lastMine);
         if (node) nodes.push(node);
         prevSender = m.sender + (m.senderName ?? '');
+        if (m.conversationId) prevConversation = m.conversationId;
       }
     }
     log.replaceChildren(...nodes);
     log.scrollTop = forceBottom || nearBottom ? log.scrollHeight : prevTop;
+  }
+
+  private renderDivider(m: ThreadMessage): HTMLElement {
+    const label = formatDate(m.createdAt, this.host.locale());
+    return h('div', { class: 'sep', role: 'separator', 'aria-label': label, 'data-k': 'conversation-divider' }, h('time', { datetime: m.createdAt }, label));
   }
 
   private renderMessage(m: ThreadMessage, t: Translate, showWho: boolean, lastMine: boolean): HTMLElement | null {
@@ -473,7 +351,7 @@ export class ChatThreadView implements View {
             type: 'button',
             'data-k': 'retry',
             onclick: () => {
-              if (this.conversationId) void this.controller.send(this.conversationId, '', [], m).catch(() => undefined);
+              void this.controller.send('', [], m).catch(() => undefined);
             },
           },
           t('action.retry'),
@@ -512,15 +390,13 @@ export class ChatThreadView implements View {
 
   private onScroll(): void {
     const log = this.log;
-    const id = this.conversationId;
-    if (!log || !id || this.loadingOlder || log.scrollTop > 60) return;
-    const store = this.controller.thread(id);
-    if (!store.hasMore) return;
+    if (!log || this.loadingOlder || log.scrollTop > 60) return;
+    if (!this.controller.thread.hasMore) return;
     this.loadingOlder = true;
     const prevHeight = log.scrollHeight;
     const prevTop = log.scrollTop;
     void this.controller
-      .loadOlder(id)
+      .loadOlder()
       .catch(() => false)
       .then(() => {
         this.loadingOlder = false;
@@ -536,7 +412,7 @@ export class ChatThreadView implements View {
 
   destroy(): void {
     this.unbind();
-    if (this.conversationId) this.controller.setActive(null);
+    this.controller.setActive(false);
     this.ctx = null;
   }
 }

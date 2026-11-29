@@ -2,15 +2,6 @@ export const CHAT_STYLES = `
 .cstat{display:flex;align-items:center;gap:8px;margin:0 0 14px;color:var(--fd-muted);font-size:13px}
 .cstat i{width:8px;height:8px;border-radius:50%;background:var(--fd-border);flex:none}
 .cstat.on i{background:#12b76a}
-.convs{display:grid;gap:8px;margin-top:14px;list-style:none;padding:0}
-.conv{display:flex;gap:10px;align-items:flex-start;width:100%;padding:12px;border:1px solid var(--fd-border);border-radius:calc(12px*var(--fd-rs));background:var(--fd-surface);text-align:start}
-.conv:hover{border-color:var(--fd-brand)}
-.conv .tx{flex:1;min-width:0}
-.conv strong{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.conv .pv{display:block;color:var(--fd-muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
-.conv time{font-size:11.5px;color:var(--fd-muted);white-space:nowrap}
-.conv.unread strong{font-weight:750}
-.cnt{display:inline-flex;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--fd-accent);color:var(--fd-accent-fg);font-size:11.5px;font-weight:700;align-items:center;justify-content:center;margin-top:4px}
 .thread{display:flex;flex-direction:column;height:100%;min-height:0}
 .thread .cstat{margin:0;padding:8px 16px;border-bottom:1px solid var(--fd-border)}
 .log{flex:1;overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
@@ -37,6 +28,8 @@ export const CHAT_STYLES = `
 .att a.file{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:calc(10px*var(--fd-rs));border:1px solid var(--fd-border);background:var(--fd-bg);color:var(--fd-fg);font-size:13px;text-decoration:none;max-width:220px}
 .att a.file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sys{align-self:center;max-width:90%;text-align:center;font-size:12.5px;color:var(--fd-muted);background:var(--fd-surface);border-radius:calc(10px*var(--fd-rs));padding:6px 10px;margin:6px 0}
+.sep{display:flex;align-items:center;gap:10px;margin:10px 0 4px;font-size:11.5px;color:var(--fd-muted)}
+.sep::before,.sep::after{content:'';flex:1;height:1px;background:var(--fd-border)}
 .typing{font-size:12px;color:var(--fd-muted);padding:0 16px 4px;min-height:18px}
 .closed{margin:0 16px 8px;font-size:12.5px;color:var(--fd-muted);background:var(--fd-surface);border-radius:calc(10px*var(--fd-rs));padding:8px 10px}
 .composer{border-top:1px solid var(--fd-border);padding:8px 8px 8px 8px;display:flex;flex-direction:column;gap:6px}

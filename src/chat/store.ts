@@ -1,4 +1,4 @@
-import type { ChatAttachment, ChatMessage, Conversation, MessagePage } from '../types';
+import type { ChatAttachment, ChatMessage, MessagePage } from '../types';
 
 export type DeliveryState = 'sending' | 'failed';
 
@@ -28,8 +28,6 @@ export class MessageStore {
   nextBefore: string | null = null;
   loaded = false;
   private readonly absorbed = new Map<string, string>();
-
-  constructor(readonly conversationId: string) {}
 
   applyPage(page: MessagePage, older: boolean): void {
     for (const m of page.items ?? []) this.upsert(m);
@@ -68,7 +66,7 @@ export class MessageStore {
   addPending(body: string, attachments: ChatAttachment[] = []): ThreadMessage {
     const message: ThreadMessage = {
       id: `local-${++localSeq}`,
-      conversationId: this.conversationId,
+      conversationId: this.latestConversationId() ?? '',
       sender: 'end_user',
       kind: 'text',
       body: body || null,
@@ -106,11 +104,12 @@ export class MessageStore {
     this.messages = this.messages.filter((m) => m.id !== localId);
   }
 
-  markReadUpTo(readAt: string): boolean {
+  markReadUpTo(readAt: string, conversationId?: string): boolean {
     const limit = Date.parse(readAt);
     let changed = false;
     for (const m of this.messages) {
       if (m.sender !== 'end_user' || m.readAt || m.local) continue;
+      if (conversationId && m.conversationId !== conversationId) continue;
       if (!Number.isFinite(limit) || time(m) <= limit) {
         m.readAt = readAt;
         changed = true;
@@ -119,51 +118,16 @@ export class MessageStore {
     return changed;
   }
 
+  latestConversationId(): string | null {
+    for (let i = this.messages.length - 1; i >= 0; i--) {
+      const m = this.messages[i]!;
+      if (!m.local && m.conversationId) return m.conversationId;
+    }
+    return null;
+  }
+
   lastTeamMessage(): ThreadMessage | undefined {
     for (let i = this.messages.length - 1; i >= 0; i--) if (this.messages[i]!.sender !== 'end_user') return this.messages[i];
     return undefined;
-  }
-}
-
-export class ConversationList {
-  items: Conversation[] = [];
-  loaded = false;
-
-  replace(items: Conversation[]): void {
-    const seen = new Set<string>();
-    this.items = items.filter((c) => c && !seen.has(c.id) && (seen.add(c.id), true)).map((c) => ({ ...c, unread: Number(c.unread) || 0 }));
-    this.sort();
-    this.loaded = true;
-  }
-
-  get(id: string): Conversation | undefined {
-    return this.items.find((c) => c.id === id);
-  }
-
-  upsert(patch: Partial<Conversation> & { id: string }): Conversation {
-    const existing = this.get(patch.id);
-    if (existing) {
-      Object.assign(existing, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)));
-      this.sort();
-      return existing;
-    }
-    const created: Conversation = { status: 'open', subject: null, unread: 0, ...patch };
-    this.items.push(created);
-    this.sort();
-    return created;
-  }
-
-  touch(message: ChatMessage, countUnread: boolean): void {
-    const c = this.upsert({ id: message.conversationId, lastMessageAt: message.createdAt, lastMessagePreview: message.body ?? message.attachments?.[0]?.fileName ?? '' });
-    if (countUnread && message.sender !== 'end_user') c.unread = (c.unread || 0) + 1;
-  }
-
-  totalUnread(): number {
-    return this.items.reduce((sum, c) => sum + (Number(c.unread) || 0), 0);
-  }
-
-  private sort(): void {
-    const t = (c: Conversation) => Date.parse(c.lastMessageAt ?? c.createdAt ?? '') || 0;
-    this.items.sort((a, b) => t(b) - t(a));
   }
 }

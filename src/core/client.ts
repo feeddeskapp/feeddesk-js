@@ -378,7 +378,6 @@ export class FeedDeskClient implements FeedDeskApi {
       }
       if (!tab || !link) return;
       const route: OpenRoute = {};
-      if (link.id && tab === 'chat') route.child = () => rt.chat.threadView(link.id!);
       if (link.id && tab === 'board') route.child = () => new BoardDetailView(rt.board, link.id!);
       if (link.id && tab === 'feedback') route.child = () => new FeedbackDetailView(rt.myFeedback, link.id!);
       if (link.id && tab === 'roadmap') route.root = () => new RoadmapView(rt.content, link.id);
@@ -616,7 +615,7 @@ export class FeedDeskClient implements FeedDeskApi {
       isOnline: () => rt.win.navigator.onLine !== false,
       context: () => maskValue(this.context(this.maskPII()), false) as FeedbackContext,
       onUnread: (n) => rt.engagement.chatUnread(n),
-      onRead: (id) => rt.inbox.dropChat(id),
+      onRead: () => rt.inbox.dropChat(),
       offers: rt.offers,
       canOpenSection: (target) => {
         const tab = tabOf(target) as keyof Features;
@@ -645,7 +644,7 @@ export class FeedDeskClient implements FeedDeskApi {
     if (f.board) tabs.push({ id: 'board', labelKey: 'tab.board', create: () => this.boardView() });
     if (f.roadmap) tabs.push({ id: 'roadmap', labelKey: 'tab.roadmap', create: () => new RoadmapView(rt.content) });
     if (f.changelog) tabs.push({ id: 'changelog', labelKey: 'tab.changelog', create: () => new ChangelogView(rt.content, rt.seen), dot: () => rt.seen.hasNew() });
-    if (f.chat) tabs.push({ id: 'chat', labelKey: 'tab.chat', create: () => rt.chat.homeView(), badge: () => this.chatUnread() });
+    if (f.chat) tabs.push({ id: 'chat', labelKey: 'tab.chat', create: () => rt.chat.view(), badge: () => this.chatUnread() });
     return tabs;
   }
 

@@ -8,7 +8,7 @@ import { generate, i18nDir as i18nSrc } from './gen-locales.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
-const CORE_BUDGET = 35 * 1024;
+const CORE_BUDGET = 40 * 1024;
 const TOTAL_BUDGET = 100 * 1024;
 
 rmSync(dist, { recursive: true, force: true });

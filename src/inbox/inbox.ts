@@ -103,9 +103,9 @@ export class InboxState {
     return this.markSeen(ids);
   }
 
-  dropChat(conversationId: string): void {
+  dropChat(): void {
     const before = this.items.length;
-    this.items = this.items.filter((i) => !(i.kind === 'chat_reply' && conversationIdOf(i) === conversationId));
+    this.items = this.items.filter((i) => i.kind !== 'chat_reply');
     if (this.items.length !== before) this.changed();
   }
 

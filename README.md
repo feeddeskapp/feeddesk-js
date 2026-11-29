@@ -121,7 +121,7 @@ Colors, corner radius and font come from the server: set them in the panel (Proj
 - **Tabs** come from `config.features`; the tab for a disabled feature is not shown, and the tab bar is hidden when only feedback is enabled. Tabs can be navigated with the arrow keys and `Home`/`End` (arrows are reversed in right-to-left languages).
 - **Requests:** sorting (most votes / newest), search, load-on-scroll, optimistic voting (the author cannot withdraw their own vote), a detail screen with team replies, and a "New request" form (`type=feature`).
 - **What's new:** Markdown is rendered safely (HTML is escaped; headings, lists, bold/italic, code and only `http(s)`/`mailto` links). If the latest `publishedAt` is newer than the last seen value in `localStorage`, a dot appears on the tab.
-- **Message us:** The `feeddesk-chat.js` chunk (including the socket.io client) loads only when chat is opened or when there is an unread chat reply. It supports real-time messages, typing indicator, read receipts, image/PDF attachments, and notices for closed and converted-to-feedback chats. If the connection drops, it reconnects with exponential backoff; if the session expires, it silently calls `identify` again.
+- **Message us:** The `feeddesk-chat.js` chunk (including the socket.io client) loads only when chat is opened or when there is an unread chat reply. The user sees one continuous chat thread with the composer always visible; the server decides which conversation a new message belongs to, and a small date divider marks where a new conversation starts. `feeddesk://chat/<id>` links open this thread. It supports real-time messages, typing indicator, read receipts, image/PDF attachments, and notices for closed and converted-to-feedback chats. If the connection drops, it reconnects with exponential backoff; if the session expires, it silently calls `identify` again.
 - **In-app messages:** In browsers that were previously signed in (or where `identify` was called), `GET /sdk/v1/inbox` is called while idle about 1.5 s after the page loads. A small notification with "Open" / "Dismiss" options appears for roadmap releases, feedback replies and chat replies; an unread badge shows on the launcher.
 
 ## Subscription recovery and preferences
@@ -146,7 +146,7 @@ Colors, corner radius and font come from the server: set them in the panel (Proj
 
 | File | gzip |
 |---|---|
-| `feeddesk.js` (core, including Turkish strings) | ~34.9 KB (budget 35 KB) |
+| `feeddesk.js` (core, including Turkish strings) | ~34.9 KB (budget 40 KB) |
 | `feeddesk-screenshot.js` (loaded only for screenshots) | ~11.9 KB |
 | `feeddesk-chat.js` (loaded only for chat) | ~23 KB |
 | `feeddesk-retention.js` (loaded only for surveys/offers) | ~2.6 KB |

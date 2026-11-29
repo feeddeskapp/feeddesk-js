@@ -43,7 +43,6 @@ export type {
   ChatAttachment,
   ChatMessage,
   ChatStatus,
-  Conversation,
   ConsoleEntry,
   FeedbackContext,
   FeedbackLogs,

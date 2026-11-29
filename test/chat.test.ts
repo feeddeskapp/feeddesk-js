@@ -57,7 +57,7 @@ class FakeSocket implements SocketLike {
 
 describe('MessageStore merge and dedupe', () => {
   it('merges REST pages and socket messages by id in chronological order', () => {
-    const s = new MessageStore('c1');
+    const s = new MessageStore();
     s.applyPage({ items: [msg('m3'), msg('m4')], hasMore: true, nextBefore: 'm3' }, false);
     expect(s.upsert(msg('m5'))).toBe(true);
     expect(s.upsert(msg('m4', { body: 'edited' }))).toBe(false);
@@ -68,7 +68,7 @@ describe('MessageStore merge and dedupe', () => {
   });
 
   it('replaces a pending message when the socket echo arrives before the REST response', () => {
-    const s = new MessageStore('c1');
+    const s = new MessageStore();
     s.applyPage({ items: [msg('m1')], hasMore: false, nextBefore: null }, false);
     const pending = s.addPending('merhaba');
     expect(s.messages.map((m) => m.id)).toEqual(['m1', pending.id]);
@@ -79,7 +79,7 @@ describe('MessageStore merge and dedupe', () => {
   });
 
   it('confirms a pending message when the REST response arrives first and ignores the later echo', () => {
-    const s = new MessageStore('c1');
+    const s = new MessageStore();
     const pending = s.addPending('selam');
     s.confirm(pending.id, msg('m9', { sender: 'end_user', body: 'selam' }));
     s.upsert(msg('m9', { sender: 'end_user', body: 'selam' }));
@@ -87,7 +87,7 @@ describe('MessageStore merge and dedupe', () => {
   });
 
   it('marks own messages read up to readAt and keeps readAt on re-merge', () => {
-    const s = new MessageStore('c1');
+    const s = new MessageStore();
     s.applyPage(
       {
         items: [msg('m1', { sender: 'end_user' }), msg('m2'), msg('m3', { sender: 'end_user' })],
@@ -109,7 +109,7 @@ function setup(handler: Handler) {
   const auth = { token: vi.fn(async () => 'tok1'), refresh: vi.fn(async () => 'tok2') };
   api.setAuth(auth);
   const unread: number[] = [];
-  const reads: string[] = [];
+  let reads = 0;
   const host: ChatHost = {
     api,
     auth,
@@ -120,7 +120,7 @@ function setup(handler: Handler) {
     isOnline: () => true,
     context: () => ({ sdk: { name: 'feeddesk-js', version: '0.1.0' } }),
     onUnread: (n) => unread.push(n),
-    onRead: (id) => reads.push(id),
+    onRead: () => void reads++,
     offers: new OfferTracker({ offerEvent: async () => undefined }, () => undefined),
     canOpenSection: () => true,
     openSection: () => undefined,
@@ -131,17 +131,15 @@ function setup(handler: Handler) {
     sockets.push(s);
     return s;
   });
-  return { controller, net, auth, unread, reads, sockets };
+  return { controller, net, auth, unread, reads: () => reads, sockets };
 }
 
 const restHandler: Handler = (req) => {
-  if (req.url.endsWith('/sdk/v1/conversations') && req.method === 'GET')
-    return { status: 200, body: { items: [{ id: 'c1', status: 'open', subject: null, unread: 1, lastMessageAt: '2026-11-25T10:00:01Z' }] } };
-  if (req.url.includes('/conversations/c1/messages') && req.method === 'GET')
-    return { status: 200, body: { items: [msg('m1')], hasMore: false, nextBefore: null } };
-  if (req.url.endsWith('/conversations/c1/messages') && req.method === 'POST')
+  if (req.url.includes('/sdk/v1/chat/messages') && req.method === 'GET')
+    return { status: 200, body: { items: [msg('m1')], hasMore: false, nextBefore: null, unread: 1 } };
+  if (req.url.endsWith('/sdk/v1/chat/messages') && req.method === 'POST')
     return { status: 201, body: msg('m7', { sender: 'end_user', body: (req.body as { body: string }).body }) };
-  if (req.url.endsWith('/conversations/c1/read')) return { status: 200, body: { ok: true } };
+  if (req.url.endsWith('/sdk/v1/chat/read')) return { status: 200, body: { ok: true } };
   return { status: 404, body: {} };
 };
 
@@ -159,54 +157,72 @@ describe('ChatController', () => {
     controller.destroy();
   });
 
-  it('dedupes a REST send and its socket echo, and counts unread for team messages', async () => {
-    const { controller, sockets, unread } = setup(restHandler);
+  it('loads the single thread, sends with context, dedupes the echo and counts unread team messages', async () => {
+    const { controller, sockets, unread, net } = setup(restHandler);
     controller.start();
     await tick();
+    expect(net.calls[0]!.url).toBe('https://api.test/sdk/v1/chat/messages?limit=30');
     expect(unread[unread.length - 1]).toBe(1);
-    await controller.loadLatest('c1');
-    const sending = controller.send('c1', 'yardım', []);
+    const sending = controller.send('yardım', []);
     sockets[0]!.fire('message', { conversationId: 'c1', message: msg('m7', { sender: 'end_user', body: 'yardım' }) });
     await sending;
-    expect(controller.thread('c1').messages.map((m) => m.id)).toEqual(['m1', 'm7']);
-    sockets[0]!.fire('message', { conversationId: 'c1', message: msg('m8') });
-    sockets[0]!.fire('message', { conversationId: 'c1', message: msg('m8') });
-    expect(controller.thread('c1').messages.map((m) => m.id)).toEqual(['m1', 'm7', 'm8']);
+    const post = net.calls.find((c) => c.method === 'POST')!;
+    expect(post.url).toBe('https://api.test/sdk/v1/chat/messages');
+    expect(post.body).toEqual({ body: 'yardım', context: { sdk: { name: 'feeddesk-js', version: '0.1.0' } } });
+    expect(controller.thread.messages.map((m) => m.id)).toEqual(['m1', 'm7']);
+    sockets[0]!.fire('message', { conversationId: 'c2', message: msg('m8', { conversationId: 'c2' }) });
+    sockets[0]!.fire('message', { conversationId: 'c2', message: msg('m8', { conversationId: 'c2' }) });
+    expect(controller.thread.messages.map((m) => m.id)).toEqual(['m1', 'm7', 'm8']);
     expect(controller.unread()).toBe(2);
-    sockets[0]!.fire('conversation', { id: 'c1', status: 'closed', unread: 3 });
-    expect(controller.conversations.get('c1')).toMatchObject({ status: 'closed', unread: 3 });
+    expect(controller.isClosed()).toBe(false);
+    sockets[0]!.fire('conversation', { id: 'c2', status: 'closed', unread: 3 });
+    expect(controller.isClosed()).toBe(true);
     expect(unread[unread.length - 1]).toBe(3);
     controller.destroy();
   });
 
-  it('marks the active thread read, applies read receipts and forwards typing', async () => {
+  it('loads older messages with before', async () => {
+    const { controller, net } = setup((req) => {
+      if (req.url.includes('before=m3')) return { status: 200, body: { items: [msg('m1'), msg('m2')], hasMore: false, nextBefore: null, unread: 0 } };
+      if (req.url.includes('/chat/messages')) return { status: 200, body: { items: [msg('m3', { conversationId: 'c2' })], hasMore: true, nextBefore: 'm3', unread: 0 } };
+      return { status: 404, body: {} };
+    });
+    await controller.loadLatest();
+    expect(await controller.loadOlder()).toBe(true);
+    expect(net.calls[1]!.url).toBe('https://api.test/sdk/v1/chat/messages?before=m3&limit=30');
+    expect(controller.thread.messages.map((m) => m.id)).toEqual(['m1', 'm2', 'm3']);
+    expect(await controller.loadOlder()).toBe(false);
+  });
+
+  it('marks the thread read, applies read receipts and forwards typing', async () => {
     const { controller, sockets, net, reads } = setup(restHandler);
     const events: string[] = [];
     controller.on((e) => events.push(e.type === 'typing' ? `typing:${e.name}` : e.type));
     controller.start();
     await tick();
-    await controller.loadLatest('c1');
-    controller.setActive('c1');
+    controller.setActive(true);
     await tick(350);
-    expect(net.calls.filter((c) => c.url.endsWith('/read'))).toHaveLength(1);
-    expect(reads).toContain('c1');
+    expect(net.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/sdk/v1/chat/read'))).toHaveLength(1);
+    expect(reads()).toBeGreaterThan(0);
     expect(controller.unread()).toBe(0);
-    controller.thread('c1').upsert(msg('m2', { sender: 'end_user' }));
+    controller.thread.upsert(msg('m2', { sender: 'end_user' }));
+    controller.thread.upsert(msg('m3', { sender: 'end_user', conversationId: 'c0' }));
     sockets[0]!.fire('read', { conversationId: 'c1', readAt: '2026-11-25T10:00:05Z' });
-    expect(controller.thread('c1').messages.find((m) => m.id === 'm2')!.readAt).toBe('2026-11-25T10:00:05Z');
+    expect(controller.thread.messages.find((m) => m.id === 'm2')!.readAt).toBe('2026-11-25T10:00:05Z');
+    expect(controller.thread.messages.find((m) => m.id === 'm3')!.readAt).toBeNull();
     sockets[0]!.fire('typing', { conversationId: 'c1', name: 'Ayşe' });
     expect(events).toContain('typing:Ayşe');
     sockets[0]!.open();
-    controller.typing('c1');
-    controller.typing('c1');
-    expect(sockets[0]!.emitted).toEqual([['typing', { conversationId: 'c1' }]]);
+    controller.typing();
+    controller.typing();
+    expect(sockets[0]!.emitted).toEqual([['typing', {}]]);
     controller.destroy();
   });
 
-  it('resyncs conversations and open threads after a reconnect', async () => {
+  it('reloads the thread after a reconnect', async () => {
     const { controller, sockets, net } = setup(restHandler);
     controller.start();
-    await controller.loadLatest('c1');
+    await tick();
     const s = sockets[0]!;
     s.open();
     const before = net.calls.length;
@@ -214,8 +230,7 @@ describe('ChatController', () => {
     s.open();
     await tick();
     const after = net.calls.slice(before).map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`);
-    expect(after).toContain('GET /sdk/v1/conversations');
-    expect(after.some((u) => u.startsWith('GET /sdk/v1/conversations/c1/messages'))).toBe(true);
+    expect(after).toContain('GET /sdk/v1/chat/messages?limit=30');
     controller.destroy();
   });
 });

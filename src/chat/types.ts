@@ -19,7 +19,7 @@ export interface ChatHost {
   isOnline(): boolean;
   context(): FeedbackContext;
   onUnread(total: number): void;
-  onRead(conversationId: string): void;
+  onRead(): void;
   offers: OfferTracker;
   canOpenSection(target: string): boolean;
   openSection(target: string): void;
@@ -27,8 +27,7 @@ export interface ChatHost {
 
 export interface ChatSession {
   start(): void;
-  homeView(): View;
-  threadView(conversationId: string): View;
+  view(): View;
   unread(): number;
   destroy(): void;
 }

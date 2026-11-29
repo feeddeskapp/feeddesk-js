@@ -70,7 +70,7 @@ describe('InboxState', () => {
     await state.markLinkSeen('feeddesk://chat/c1');
     expect(api.seen).toHaveBeenLastCalledWith(['i2', 'i3']);
     expect(state.unreadChatConversations()).toEqual([]);
-    state.dropChat('nope');
+    state.dropChat();
     expect(changes).toHaveBeenCalledTimes(2);
   });
 });

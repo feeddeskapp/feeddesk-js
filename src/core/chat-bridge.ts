@@ -36,14 +36,9 @@ export class ChatBridge {
     return this.task;
   }
 
-  homeView(): View {
-    if (this.ready) return this.ready.homeView();
-    return new LazyView('chat', 'chat.title', () => this.session().then((s) => s.homeView()));
-  }
-
-  threadView(conversationId: string): View {
-    if (this.ready) return this.ready.threadView(conversationId);
-    return new LazyView(`chat:${conversationId}`, 'chat.title', () => this.session().then((s) => s.threadView(conversationId)));
+  view(): View {
+    if (this.ready) return this.ready.view();
+    return new LazyView('chat', 'chat.title', () => this.session().then((s) => s.view()));
   }
 
   unread(): number | null {
