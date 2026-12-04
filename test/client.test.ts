@@ -4,6 +4,7 @@ import { FeedbackService } from '../src/core/feedback';
 import { Collector } from '../src/capture/collector';
 import { ApiClient } from '../src/api/client';
 import { BUNDLED_MESSAGES } from '../src/i18n/bundled';
+import { SDK_VERSION } from '../src/version';
 import { future, memoryStore, mockFetch, type Handler } from './helpers';
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -100,7 +101,7 @@ describe('FeedDeskClient', () => {
     expect(body.type).toBe('bug');
     expect(body.message).toBe('Kaydet butonu çalışmıyor, kart [redacted]');
     expect(body.attachmentIds).toEqual([]);
-    expect(body.context).toMatchObject({ appVersion: '2.0.0', screen: 'Checkout', sdk: { name: 'feeddesk-js', version: '0.1.0' } });
+    expect(body.context).toMatchObject({ appVersion: '2.0.0', screen: 'Checkout', sdk: { name: 'feeddesk-js', version: SDK_VERSION } });
     expect(body.context.viewport).toBeDefined();
     expect(body.logs.console.some((e: any) => e.message === 'checkout started for [redacted]')).toBe(true);
     expect(body.logs.network).toEqual([expect.objectContaining({ method: 'GET', url: 'https://shop.test/api/cart?id=[redacted]', status: 200 })]);
