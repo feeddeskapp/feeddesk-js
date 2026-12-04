@@ -1,4 +1,4 @@
-## 0.1.1
+## 0.1.2
 
 - Chat is a single continuous thread: no conversation list or "New chat" button, the composer is always visible, and a date divider marks where a new conversation starts. The SDK uses `GET/POST /sdk/v1/chat/messages` and `POST /sdk/v1/chat/read`; the `Conversation` type is no longer exported and the client `typing` event has an empty payload.
 - The widget and support section apply the remote `widget.appearance` from the project config (light/dark palettes, corner radius, font family); the `color` and `theme` init options still win, invalid values are ignored and an empty appearance looks as before. New exported types `WidgetAppearance` and `AppearancePalette`.
