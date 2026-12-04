@@ -25,9 +25,15 @@ jobs:
           npm test
           npm run typecheck
           npm run build
-      - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm install -g npm@latest
+      - name: Publish
+        run: |
+          PKG="$(node -p "require('./package.json').name")@${GITHUB_REF_NAME#v}"
+          if npm view "$PKG" version >/dev/null 2>&1; then
+            echo "$PKG is already on npm"
+          else
+            npm publish --access public
+          fi
       - name: GitHub release
         run: gh release create "$GITHUB_REF_NAME" --title "@feeddesk/web $GITHUB_REF_NAME" --notes "$(awk '/^## /{if(f)exit; f=1; next} f' CHANGELOG.md)"
         env:
