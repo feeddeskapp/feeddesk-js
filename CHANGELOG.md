@@ -1,3 +1,7 @@
+## 0.1.3
+
+- Chat reopens at the latest message (the log was left at the top when the widget showed an already loaded thread) and stays at the bottom while images load.
+
 ## 0.1.2
 
 - Chat is a single continuous thread: no conversation list or "New chat" button, the composer is always visible, and a date divider marks where a new conversation starts. The SDK uses `GET/POST /sdk/v1/chat/messages` and `POST /sdk/v1/chat/read`; the `Conversation` type is no longer exported and the client `typing` event has an empty payload.

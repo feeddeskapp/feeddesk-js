@@ -53,6 +53,7 @@ export class ChatThreadView implements View {
   private draft = '';
   private typingTimer: ReturnType<typeof setTimeout> | null = null;
   private loadingOlder = false;
+  private stickToBottom = true;
   private error: string | null = null;
   private seq = 0;
 
@@ -68,6 +69,7 @@ export class ChatThreadView implements View {
   render(ctx: ViewContext): HTMLElement {
     this.unbind();
     this.ctx = ctx;
+    this.stickToBottom = true;
     ensureStyles(ctx.root);
     const { t } = ctx;
     this.statusEl = statusLine(this.controller, t);
@@ -78,6 +80,7 @@ export class ChatThreadView implements View {
     const composer = this.renderComposer(t);
     const root = h('div', { class: 'thread', 'data-view': 'chat-thread' }, this.statusEl, this.log, this.typingEl, this.closedEl, composer);
     this.paintLog(true);
+    this.pinAfterAttach();
     this.paintClosed();
     this.off.push(this.controller.on((e) => this.onEvent(e)));
     void this.controller.loadStatus();
@@ -294,7 +297,6 @@ export class ChatThreadView implements View {
     const ctx = this.ctx;
     if (!log || !ctx) return;
     const { t } = ctx;
-    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < NEAR_BOTTOM;
     const prevTop = log.scrollTop;
     const store = this.controller.thread;
     const nodes: HTMLElement[] = [];
@@ -317,7 +319,18 @@ export class ChatThreadView implements View {
       }
     }
     log.replaceChildren(...nodes);
-    log.scrollTop = forceBottom || nearBottom ? log.scrollHeight : prevTop;
+    for (const img of log.querySelectorAll('img')) img.addEventListener('load', () => this.keepBottom(), { once: true });
+    log.scrollTop = forceBottom || this.stickToBottom ? log.scrollHeight : prevTop;
+  }
+
+  private keepBottom(): void {
+    if (this.log && this.stickToBottom) this.log.scrollTop = this.log.scrollHeight;
+  }
+
+  private pinAfterAttach(): void {
+    const win = this.ctx?.root.host.ownerDocument.defaultView;
+    const raf = win?.requestAnimationFrame?.bind(win) ?? ((cb: FrameRequestCallback) => setTimeout(() => cb(0), 16));
+    raf(() => this.keepBottom());
   }
 
   private renderDivider(m: ThreadMessage): HTMLElement {
@@ -390,7 +403,9 @@ export class ChatThreadView implements View {
 
   private onScroll(): void {
     const log = this.log;
-    if (!log || this.loadingOlder || log.scrollTop > 60) return;
+    if (!log) return;
+    if (log.isConnected && log.clientHeight > 0) this.stickToBottom = log.scrollHeight - log.scrollTop - log.clientHeight < NEAR_BOTTOM;
+    if (this.loadingOlder || log.scrollTop > 60) return;
     if (!this.controller.thread.hasMore) return;
     this.loadingOlder = true;
     const prevHeight = log.scrollHeight;

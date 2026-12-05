@@ -1,6 +1,6 @@
 {
   "name": "@feeddesk/web",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "FeedDesk web SDK: in-app feedback widget with screenshots, annotations and automatic context.",
   "license": "MIT",
   "homepage": "https://github.com/feeddeskapp/feeddesk-js#readme",
