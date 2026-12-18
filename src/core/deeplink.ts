@@ -1,13 +1,13 @@
 import type { TabId } from '../types';
 
-export type DeepLinkType = 'chat' | 'roadmap' | 'feedback' | 'changelog' | 'board' | 'survey' | 'offer';
+export type DeepLinkType = 'chat' | 'roadmap' | 'feedback' | 'changelog' | 'board' | 'survey';
 
 export interface DeepLink {
   type: DeepLinkType;
   id: string | null;
 }
 
-const TYPES: readonly DeepLinkType[] = ['chat', 'roadmap', 'feedback', 'changelog', 'board', 'survey', 'offer'];
+const TYPES: readonly DeepLinkType[] = ['chat', 'roadmap', 'feedback', 'changelog', 'board', 'survey'];
 
 export function parseDeepLink(input: unknown): DeepLink | null {
   if (typeof input !== 'string') return null;

@@ -27,8 +27,6 @@ export interface InitOptions {
   privacy?: PrivacyOptions;
   capture?: CaptureOptions;
   inbox?: boolean;
-  onOfferTapped?: (offeringId: string, offer: OfferPayload) => void | Promise<OfferResult | void>;
-  onOfferResult?: (offer: OfferPayload, result: OfferResult) => void;
 }
 
 export interface UserTraits {
@@ -197,7 +195,7 @@ export interface ChangelogEntry {
   roadmapItems: Array<{ id: string; title: string }>;
 }
 
-export type InboxKind = 'roadmap_released' | 'chat_reply' | 'feedback_reply' | 'changelog' | 'survey' | 'offer';
+export type InboxKind = 'roadmap_released' | 'chat_reply' | 'feedback_reply' | 'changelog' | 'survey';
 
 export interface InboxItem {
   id: string;
@@ -230,10 +228,9 @@ export interface ChatMessage {
   id: string;
   conversationId: string;
   sender: 'end_user' | 'team' | 'system';
-  kind: 'text' | 'offer' | 'system' | string;
+  kind: 'text' | 'system' | string;
   body: string | null;
   payload: Record<string, unknown> | null;
-  offerId?: string | null;
   createdAt: string;
   readAt: string | null;
   senderName: string | null;
@@ -255,29 +252,12 @@ export interface PendingSurvey {
   sentAt?: string | null;
 }
 
-export type SurveyNext = 'offer' | 'bug_report' | 'feature_request' | 'thanks';
-
-export interface OfferPayload {
-  offerId: string;
-  offeringId: string;
-  title: string;
-  message: string;
-  impressionId: string;
-  purchaseMode: OfferPurchaseMode;
-  packageId: string | null;
-}
-
-export type OfferPurchaseMode = 'paywall' | 'direct';
-
-export type OfferResult = 'purchased' | 'cancelled' | 'unavailable';
+export type SurveyNext = 'bug_report' | 'feature_request' | 'thanks';
 
 export interface SurveyAnswer {
   next: SurveyNext;
-  offer: OfferPayload | null;
   feedbackId: string | null;
 }
-
-export type OfferEventType = 'shown' | 'tapped' | 'dismissed' | 'purchased';
 
 export interface MarketingPreferences {
   marketingOptIn: boolean;

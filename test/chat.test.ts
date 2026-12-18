@@ -3,7 +3,6 @@ import { ApiClient } from '../src/api/client';
 import { ChatController } from '../src/chat/controller';
 import { backoffDelay, RealtimeConnection, type SocketLike, type SocketOptions } from '../src/chat/realtime';
 import { MessageStore } from '../src/chat/store';
-import { OfferTracker } from '../src/retention/offer-tracker';
 import type { ChatHost } from '../src/chat/types';
 import type { ChatMessage } from '../src/types';
 import { mockFetch, type Handler } from './helpers';
@@ -121,7 +120,6 @@ function setup(handler: Handler) {
     context: () => ({ sdk: { name: 'feeddesk-js', version: '0.1.0' } }),
     onUnread: (n) => unread.push(n),
     onRead: () => void reads++,
-    offers: new OfferTracker({ offerEvent: async () => undefined }, () => undefined),
     canOpenSection: () => true,
     openSection: () => undefined,
   };

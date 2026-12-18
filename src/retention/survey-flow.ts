@@ -1,14 +1,12 @@
-import type { OfferPayload, PendingSurvey, SurveyReason } from '../types';
-import { asOffer } from './offer-tracker';
+import type { PendingSurvey, SurveyReason } from '../types';
 import { SURVEY_REASONS, type RetentionApi } from './retention-service';
 
-export type SurveyStep = 'question' | 'submitting' | 'error' | 'offer' | 'bug_report' | 'feature_request' | 'thanks';
+export type SurveyStep = 'question' | 'submitting' | 'error' | 'bug_report' | 'feature_request' | 'thanks';
 
 export class SurveyFlow {
   step: SurveyStep = 'question';
   reason: SurveyReason | null = null;
   text = '';
-  offer: OfferPayload | null = null;
   feedbackId: string | null = null;
   reasons: SurveyReason[];
   private opened: Promise<void> | null = null;
@@ -68,8 +66,7 @@ export class SurveyFlow {
     try {
       const res = await this.api.answer(this.survey.id, this.reason, this.reason === 'other' ? this.text : undefined);
       this.feedbackId = res?.feedbackId ?? null;
-      this.offer = res?.next === 'offer' ? asOffer(res.offer) : null;
-      this.step = this.offer ? 'offer' : res?.next === 'bug_report' || res?.next === 'feature_request' ? res.next : 'thanks';
+      this.step = res?.next === 'bug_report' || res?.next === 'feature_request' ? res.next : 'thanks';
     } catch {
       this.step = 'error';
     }

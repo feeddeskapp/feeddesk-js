@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Breaking:** retention offers are removed for now; the cancellation survey stays. Removed: the `onOfferTapped` and `onOfferResult` init options, the `OfferPayload` and `OfferResult` types, offer cards in the survey, in-app inbox and chat, the `feeddesk://offer` deep link, the `offer` inbox kind and offer event tracking (`POST /sdk/v1/offers/:impressionId/event`). The survey answer is now `{ next: 'bug_report' | 'feature_request' | 'thanks', feedbackId }`. Older `offer` chat messages are shown as ordinary team messages with their text.
+
 ## 0.1.3
 
 - Chat reopens at the latest message (the log was left at the top when the widget showed an already loaded thread) and stays at the bottom while images load.

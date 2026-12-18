@@ -1,13 +1,9 @@
 import type { Translate } from '../../i18n/translator';
-import { renderOfferCard } from '../../retention/offer-card';
-import type { OfferTracker } from '../../retention/offer-tracker';
 import type { SurveyFlow } from '../../retention/survey-flow';
-import type { OfferPayload } from '../../types';
 import { h, uid } from '../dom';
 import type { View, ViewContext } from '../view';
 
 export interface SurveyViewDeps {
-  tracker: OfferTracker;
   bugForm(): View;
   featureForm(): View;
   openChat: (() => void) | null;
@@ -59,8 +55,7 @@ export class SurveyView implements View {
       else this.syncQuestion(t);
       return;
     }
-    if (step === 'offer' && this.flow.offer) box.replaceChildren(this.offer(this.flow.offer, ctx));
-    else if (step === 'bug_report') box.replaceChildren(this.technical(ctx));
+    if (step === 'bug_report') box.replaceChildren(this.technical(ctx));
     else box.replaceChildren(this.thanks(ctx));
     if (changedStep) box.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }
@@ -121,15 +116,6 @@ export class SurveyView implements View {
     if (step === 'error') this.ctx?.announce(t('error.generic'));
   }
 
-  private offer(offer: OfferPayload, ctx: ViewContext): HTMLElement {
-    const card = renderOfferCard(offer, ctx.t, this.deps.tracker, {
-      announce: (m) => ctx.announce(m),
-      onDismissed: () => this.flow.finish(),
-    });
-    card.querySelector('[data-k="offer-cta"]')?.setAttribute('data-autofocus', '');
-    return h('div', null, card);
-  }
-
   private technical(ctx: ViewContext): HTMLElement {
     const { t } = ctx;
     const chat = this.deps.openChat;
@@ -161,26 +147,5 @@ export class SurveyView implements View {
     this.off = null;
     this.ctx = null;
     this.box = null;
-  }
-}
-
-export class OfferView implements View {
-  readonly id: string;
-
-  constructor(
-    private readonly offer: OfferPayload,
-    private readonly tracker: OfferTracker,
-  ) {
-    this.id = `offer:${offer.impressionId}`;
-  }
-
-  title(t: Translate): string {
-    return t('offer.badge');
-  }
-
-  render(ctx: ViewContext): HTMLElement {
-    const card = renderOfferCard(this.offer, ctx.t, this.tracker, { announce: (m) => ctx.announce(m), onDismissed: () => ctx.close() });
-    card.querySelector('[data-k="offer-cta"]')?.setAttribute('data-autofocus', '');
-    return h('div', null, card);
   }
 }

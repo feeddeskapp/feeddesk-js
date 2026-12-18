@@ -75,8 +75,6 @@ The package ships ESM and CommonJS builds along with TypeScript types. In the ES
 | `privacy.maskPII` | `true` | Client-side PII masking. |
 | `capture` | `{ console: true, network: true, navigation: true, clicks: false }` | Which records to keep. |
 | `inbox` | `true` | If `false`, the in-app message inbox (`/sdk/v1/inbox`) is not checked on startup. |
-| `onOfferTapped(offeringId, offer)` | — | Called when "View offer" is tapped on a recovery offer card. There is no RevenueCat paywall on the web; your app opens the payment screen. If not provided, the card shows "The offer can't be opened right now." Direct-purchase offers (`offer.purchaseMode === 'direct'`, with `offer.packageId`) cannot be bought on the web either: they go to this callback so your app can run its own checkout, otherwise the card shows the same notice. |
-| `onOfferResult(offer, result)` | — | Called with `'purchased'`, `'cancelled'` or `'unavailable'` after an offer tap. `onOfferTapped` may return a promise of one of these values to forward it (`'purchased'` also sends the `purchased` event); if it returns nothing, `onOfferResult` is not called. Without `onOfferTapped` the result is `'unavailable'`. Listener errors are ignored. |
 
 ### Support section
 
@@ -127,21 +125,7 @@ Colors, corner radius and font come from the server: set them in the panel (Proj
 
 ## Subscription recovery and preferences
 
-- **Survey:** If `features.retention` is enabled and the user has been identified with `identify`, `GET /sdk/v1/surveys/pending` is checked on startup. A pending survey (or `feeddesk://survey/<id>`, or an in-app `survey` message) opens the cancellation reason screen. Depending on the answer, it shows an offer card, a choice between a bug report and live chat, a "What was missing?" feature form, or a thank-you screen. The screens live in the `feeddesk-retention.js` chunk, loaded only when needed.
-- **Offer card:** comes from the survey, from an in-app `offer` message, or from a `kind: 'offer'` message in chat. The `shown`, `tapped` and `dismissed` events are sent once each via `POST /sdk/v1/offers/:impressionId/event`.
-- **Offer result:** return the checkout outcome from `onOfferTapped` to get it in `onOfferResult`, e.g. to grant credits right away:
-
-  ```js
-  FeedDesk.init({
-    publishableKey,
-    onOfferTapped: async (offeringId, offer) => ((await checkout(offer.packageId ?? offeringId)) ? 'purchased' : 'cancelled'),
-    onOfferResult: (offer, result) => {
-      if (result === 'purchased') credits.refresh();
-    },
-  });
-  ```
-
-  This is a UI hint only; keep the RevenueCat `CustomerInfo` listener or your backend RevenueCat webhook as the reliable source for granting purchases.
+- **Survey:** If `features.retention` is enabled and the user has been identified with `identify`, `GET /sdk/v1/surveys/pending` is checked on startup. A pending survey (or `feeddesk://survey/<id>`, or an in-app `survey` message) opens the cancellation reason screen. Depending on the answer, it shows a choice between a bug report and live chat, a "What was missing?" feature form, or a thank-you screen. The screens live in the `feeddesk-retention.js` chunk, loaded only when needed.
 - **Notification preference:** identified users see an "Offer and campaign notifications" switch at the bottom of the Feedback tab (`GET`/`PATCH /sdk/v1/preferences`, Apple 4.5.4).
 - **My feedback:** users with a session see their own submissions and team replies in the same tab; `feeddesk://feedback/<id>` opens this detail screen.
 - The `identify` request sends the widget's active language as `locale`; push and in-app texts are generated in this language.
@@ -160,13 +144,13 @@ Colors, corner radius and font come from the server: set them in the panel (Proj
 
 | File | gzip |
 |---|---|
-| `feeddesk.js` (core, including Turkish strings) | ~34.9 KB (budget 40 KB) |
+| `feeddesk.js` (core, including Turkish strings) | ~34.2 KB (budget 40 KB) |
 | `feeddesk-screenshot.js` (loaded only for screenshots) | ~11.9 KB |
-| `feeddesk-chat.js` (loaded only for chat) | ~23 KB |
-| `feeddesk-retention.js` (loaded only for surveys/offers) | ~2.6 KB |
+| `feeddesk-chat.js` (loaded only for chat) | ~22 KB |
+| `feeddesk-retention.js` (loaded only for surveys) | ~2 KB |
 | `feeddesk-support.js` (loaded only for the support section) | ~3.7 KB |
 | `i18n/<code>.json` (active language only) | ~1–2 KB |
-| Total | ~79 KB (budget 100 KB) |
+| Total | ~77 KB (budget 100 KB) |
 
 `npm run build` prints the sizes and fails if the budget is exceeded.
 

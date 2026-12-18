@@ -1,6 +1,4 @@
 import type { Translate } from '../i18n/translator';
-import { renderOfferCard } from '../retention/offer-card';
-import { asOffer } from '../retention/offer-tracker';
 import type { ChatAttachment } from '../types';
 import { h, svg, uid } from '../ui/dom';
 import { formatDate, formatStamp } from '../ui/format';
@@ -339,15 +337,6 @@ export class ChatThreadView implements View {
   }
 
   private renderMessage(m: ThreadMessage, t: Translate, showWho: boolean, lastMine: boolean): HTMLElement | null {
-    const offer = m.kind === 'offer' ? asOffer(m.payload) : null;
-    if (offer) {
-      return h(
-        'div',
-        { class: 'msg', 'data-msg': m.id },
-        h('span', { class: 'who' }, m.senderName || t('chat.team')),
-        renderOfferCard(offer, t, this.host.offers, { announce: (msg) => this.ctx?.announce(msg) }),
-      );
-    }
     if (m.sender === 'system' || m.kind === 'system') {
       const text = systemText(m, t);
       return text ? h('div', { class: 'sys', 'data-msg': m.id }, text) : null;

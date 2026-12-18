@@ -35,7 +35,6 @@ import { HomeView } from '../ui/views/home';
 import { Widget, type OpenRoute, type TabDef, type WidgetSettings } from '../ui/widget';
 import { DEFAULT_API_URL } from '../version';
 import { PreferencesService } from './preferences';
-import { OfferTracker, asOffer } from '../retention/offer-tracker';
 import { RetentionService, SURVEY_REASONS } from '../retention/retention-service';
 import { marketingToggle } from '../ui/views/preferences';
 import type { RetentionLoader, RetentionModule } from '../retention/types';
@@ -102,7 +101,6 @@ interface Runtime {
   board: BoardState;
   prefs: PreferencesService;
   retention: RetentionService;
-  offers: OfferTracker;
   myFeedback: MyFeedbackService;
 }
 
@@ -218,14 +216,13 @@ export class FeedDeskClient implements FeedDeskApi {
       features: () => this.features,
       supports: (kind) => (kind === 'survey' ? this.features.retention : true),
       showNotice: (n) => widget.showNotice(n),
-      open: (link, item) => void this.openLink(link, item.payload),
+      open: (link) => void this.openLink(link),
       refreshTabs: () => widget.refreshTabs(),
     });
     const board = new BoardState(new BoardService(api));
     const retention = new RetentionService(api);
     const prefs = new PreferencesService(api);
-    const offers = new OfferTracker(retention, () => options.onOfferTapped, () => options.onOfferResult);
-    this.rt = { options, win, api, identity, feedback, widget, locale, content, seen, inbox, chat, engagement, board, prefs, retention, offers, myFeedback: new MyFeedbackService(api) };
+    this.rt = { options, win, api, identity, feedback, widget, locale, content, seen, inbox, chat, engagement, board, prefs, retention, myFeedback: new MyFeedbackService(api) };
     identity.onConfig((config) => this.applyRemote(config));
     this.collector.install(win, {
       capture: options.capture ?? {},
@@ -253,7 +250,6 @@ export class FeedDeskClient implements FeedDeskApi {
     rt.chat.destroy();
     rt.inbox.clear();
     rt.board = new BoardState(new BoardService(rt.api));
-    rt.offers = new OfferTracker(rt.retention, () => rt.options.onOfferTapped, () => rt.options.onOfferResult);
     rt.prefs.clear();
     this.unread.reset();
     rt.identity.reset();
@@ -353,30 +349,27 @@ export class FeedDeskClient implements FeedDeskApi {
   }
 
   handleDeepLink(url: string): boolean {
-    return this.openLink(url, null);
+    return this.openLink(url);
   }
 
-  private openLink(url: string, payload: Record<string, unknown> | null): boolean {
+  private openLink(url: string): boolean {
     const link = parseDeepLink(url);
     const rt = this.rt;
-    const inboxPayload = rt && url ? (rt.inbox.find(url)?.payload ?? null) : null;
-    const offer = asOffer(payload) ?? asOffer(inboxPayload);
-    if (!link && !offer) return false;
-    const tab = link ? tabForLink(link) : null;
-    if (!tab && !offer && link?.type !== 'survey') return false;
-    if (link?.type === 'survey' && !link.id) return false;
+    if (!link) return false;
+    const tab = tabForLink(link);
+    if (!tab && link.type !== 'survey') return false;
+    if (link.type === 'survey' && !link.id) return false;
     if (!rt) {
-      this.defer(() => void this.openLink(url, payload));
+      this.defer(() => void this.openLink(url));
       return true;
     }
     if (url) void rt.inbox.markLinkSeen(url);
     const go = () => {
-      if (offer && (!tab || link?.type === 'offer')) return this.openStandalone(() => this.retentionView('offer', 'offer.badge', (m) => m.offerView(offer, rt.offers)));
-      if (link?.type === 'survey') {
+      if (link.type === 'survey') {
         if (this.features.retention) this.openSurvey({ id: link.id!, reasons: SURVEY_REASONS.slice() });
         return;
       }
-      if (!tab || !link) return;
+      if (!tab) return;
       const route: OpenRoute = {};
       if (link.id && tab === 'board') route.child = () => new BoardDetailView(rt.board, link.id!);
       if (link.id && tab === 'feedback') route.child = () => new FeedbackDetailView(rt.myFeedback, link.id!);
@@ -405,7 +398,6 @@ export class FeedDeskClient implements FeedDeskApi {
     this.openStandalone(() =>
       this.retentionView(`survey:${survey.id}`, 'survey.title', (m) =>
         m.surveyView(rt.retention, survey, {
-          tracker: rt.offers,
           bugForm: () => new FeedbackFormView('bug', this.formDeps()),
           featureForm: () => new FeedbackFormView('feature', this.formDeps(), { titleKey: 'survey.missing.title', placeholderKey: 'survey.missing.placeholder' }),
           openChat: this.features.chat ? () => this.openChat() : null,
@@ -616,7 +608,6 @@ export class FeedDeskClient implements FeedDeskApi {
       context: () => maskValue(this.context(this.maskPII()), false) as FeedbackContext,
       onUnread: (n) => rt.engagement.chatUnread(n),
       onRead: () => rt.inbox.dropChat(),
-      offers: rt.offers,
       canOpenSection: (target) => {
         const tab = tabOf(target) as keyof Features;
         return (TAB_IDS as string[]).includes(tab) && tab !== 'chat' && this.features[tab] === true;

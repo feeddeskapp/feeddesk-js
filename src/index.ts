@@ -54,8 +54,6 @@ export type {
   InitOptions,
   LogLevel,
   NetworkEntry,
-  OfferPayload,
-  OfferResult,
   OpenEvent,
   Position,
   PrivacyOptions,

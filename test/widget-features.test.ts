@@ -59,8 +59,7 @@ function handler(ctl: Ctl): Handler {
     if (path === '/sdk/v1/preferences') return { status: 200, body: { marketingOptIn: (req.body as { marketingOptIn: boolean }).marketingOptIn, marketingOptInAt: '2026-11-25T00:00:00Z' } };
     if (path === '/sdk/v1/surveys/pending') return { status: 200, body: { survey: ctl.pending ?? null } };
     if (/^\/sdk\/v1\/surveys\/[^/]+\/open$/.test(path)) return { status: 200, body: { id: 'x', reasons: ['too_expensive', 'not_using', 'missing_feature', 'technical_issue', 'other'] } };
-    if (/^\/sdk\/v1\/surveys\/[^/]+\/answer$/.test(path)) return { status: 200, body: ctl.answer ?? { next: 'thanks', offer: null, feedbackId: 'f9' } };
-    if (/^\/sdk\/v1\/offers\/[^/]+\/event$/.test(path)) return { status: 200, body: { ok: true } };
+    if (/^\/sdk\/v1\/surveys\/[^/]+\/answer$/.test(path)) return { status: 200, body: ctl.answer ?? { next: 'thanks', feedbackId: 'f9' } };
     if (path === '/sdk/v1/chat/status') return { status: 200, body: { enabled: true, online: true, businessHours: null } };
     if (path === '/sdk/v1/chat/messages' && req.method === 'POST')
       return { status: 201, body: { id: 'm5', conversationId: 'c1', sender: 'end_user', kind: 'text', body: (req.body as { body: string }).body, payload: null, createdAt: '2026-11-25T10:00:00Z', readAt: null, senderName: null, attachments: [] } };
@@ -603,12 +602,10 @@ describe('inbox, unread and deep links', () => {
 
 describe('retention and preferences', () => {
   const RET = { ...FEATURES, retention: true };
-  const offer = { offerId: 'o1', offeringId: 'winback', title: 'Size özel teklif', message: '3 ay %50', impressionId: 'imp1' };
 
-  it('opens a pending survey for identified users and branches to the offer card', async () => {
+  it('opens a pending survey for identified users and ends with thanks', async () => {
     vi.useFakeTimers();
-    const onOfferTapped = vi.fn();
-    start({ features: RET, pending: { id: 'sv1', reasons: ['too_expensive', 'not_using', 'missing_feature', 'technical_issue', 'other'], sentAt: null }, answer: { next: 'offer', offer, feedbackId: 'f1' } }, { init: { onOfferTapped } });
+    start({ features: RET, pending: { id: 'sv1', reasons: ['too_expensive', 'not_using', 'missing_feature', 'technical_issue', 'other'], sentAt: null }, answer: { next: 'thanks', feedbackId: 'f1' } });
     client.identify('user-1', { email: 'a@b.co' });
     await vi.advanceTimersByTimeAsync(2500);
     expect(paths()).toContain('GET /sdk/v1/surveys/pending');
@@ -623,15 +620,8 @@ describe('retention and preferences', () => {
     q('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await vi.advanceTimersByTimeAsync(50);
     expect(net.calls.find((c) => c.url.endsWith('/surveys/sv1/answer'))!.body).toEqual({ reason: 'too_expensive' });
-    expect(q('.offer .obadge')!.textContent).toBe('Size özel');
-    expect(q('.offer strong')!.textContent).toBe('Size özel teklif');
-    expect(q('[data-k="offer-cta"]')!.textContent).toBe('Teklifi gör');
-    expect(q('[data-k="offer-dismiss"]')!.textContent).toBe('Hayır, teşekkürler');
-    q('[data-k="offer-cta"]')!.click();
-    await vi.advanceTimersByTimeAsync(50);
-    expect(onOfferTapped).toHaveBeenCalledWith('winback', { ...offer, purchaseMode: 'paywall', packageId: null });
-    const events = net.calls.filter((c) => c.url.includes('/offers/imp1/event')).map((c) => (c.body as { type: string }).type);
-    expect(events).toEqual(['shown', 'tapped']);
+    expect(q('.done h3')!.textContent).toBe('Teşekkürler');
+    expect(q('.offer')).toBeNull();
   });
 
   it('does not check surveys for anonymous users', async () => {
@@ -642,7 +632,7 @@ describe('retention and preferences', () => {
   });
 
   it('survey deep link: technical issue offers bug report, missing feature opens the titled feature form', async () => {
-    start({ features: RET, answer: { next: 'bug_report', offer: null, feedbackId: 'f' } }, { init: { inbox: false } });
+    start({ features: RET, answer: { next: 'bug_report', feedbackId: 'f' } }, { init: { inbox: false } });
     expect(client.handleDeepLink('feeddesk://survey/sv2')).toBe(true);
     await flush(20);
     shadow().querySelectorAll<HTMLInputElement>('input[type=radio]')[3]!.click();
@@ -655,7 +645,7 @@ describe('retention and preferences', () => {
     expect(q('h2')!.textContent).toBe('Hata bildir');
     client.destroy();
     document.body.innerHTML = '';
-    start({ features: RET, answer: { next: 'feature_request', offer: null, feedbackId: 'f' } }, { init: { inbox: false } });
+    start({ features: RET, answer: { next: 'feature_request', feedbackId: 'f' } }, { init: { inbox: false } });
     client.handleDeepLink('feeddesk://survey/sv3');
     await flush(20);
     shadow().querySelectorAll<HTMLInputElement>('input[type=radio]')[2]!.click();
@@ -665,7 +655,7 @@ describe('retention and preferences', () => {
     expect(q('textarea')!.getAttribute('placeholder')).toBe('Görmek istediğiniz özelliği yazın');
   });
 
-  it('"other" sends the optional text and ends with thanks; offer without callback is unavailable', async () => {
+  it('"other" sends the optional text and ends with thanks', async () => {
     start({ features: RET }, { init: { inbox: false } });
     client.handleDeepLink('feeddesk://survey/sv4');
     await flush(20);
@@ -680,36 +670,33 @@ describe('retention and preferences', () => {
     expect(q('.done h3')!.textContent).toBe('Teşekkürler');
   });
 
-  it('shows survey/offer inbox toasts and opens the offer card from the payload', async () => {
+  it('shows survey inbox toasts, opens the survey and ignores legacy offer items', async () => {
     vi.useFakeTimers();
-    start({ features: RET, inbox: [{ id: 'n7', kind: 'offer', title: 'Teklif', body: 'Size özel', deepLink: null, payload: offer, createdAt: '2026-11-25T08:00:00Z' }] });
+    start({
+      features: RET,
+      inbox: [
+        { id: 'n6', kind: 'offer', title: 'Teklif', body: 'Size özel', deepLink: 'feeddesk://offer/o1', payload: { offeringId: 'winback', impressionId: 'imp1' }, createdAt: '2026-11-25T09:00:00Z' },
+        { id: 'n7', kind: 'survey', title: 'Anket', body: 'Bize yardım edin', deepLink: 'feeddesk://survey/sv5', payload: null, createdAt: '2026-11-25T08:00:00Z' },
+      ],
+    });
     await vi.advanceTimersByTimeAsync(2500);
-    expect(q('.toast')!.textContent).toContain('Teklif');
+    expect(q('.toast')!.textContent).toContain('Anket');
+    expect(q('.toast')!.textContent).not.toContain('Teklif');
     q('[data-k="notice-open"]')!.click();
     await vi.advanceTimersByTimeAsync(50);
-    expect(q('.offer strong')!.textContent).toBe('Size özel teklif');
-    q('[data-k="offer-cta"]')!.click();
-    expect(q('.onote')!.textContent).toBe('Teklif şu anda açılamıyor.');
-    q('[data-k="offer-dismiss"]')!.click();
-    await vi.advanceTimersByTimeAsync(50);
-    expect(net.calls.filter((c) => c.url.includes('/offers/imp1/event')).map((c) => (c.body as { type: string }).type)).toEqual(['shown', 'tapped', 'dismissed']);
+    expect(q('h2')!.textContent).toBe('Aboneliğinizi neden iptal ettiniz?');
+    expect(client.handleDeepLink('feeddesk://offer/o1')).toBe(false);
   });
 
-  it('renders chat offer messages as cards with events', async () => {
+  it('renders legacy chat offer messages as plain team messages', async () => {
     const handlers: Record<string, Array<(p: unknown) => void>> = {};
     const socket: SocketLike = { connected: true, active: true, on: (e: string, fn: (p: unknown) => void) => void (handlers[e] ??= []).push(fn), emit: () => undefined, connect: () => undefined, disconnect: () => undefined };
-    const onOfferTapped = vi.fn();
-    start({}, { init: { inbox: false, onOfferTapped }, platform: { loadChat: vi.fn(async () => ({ createSession: (host) => createChatSession(host, () => socket) }) as ChatModule) } });
+    start({}, { init: { inbox: false }, platform: { loadChat: vi.fn(async () => ({ createSession: (host) => createChatSession(host, () => socket) }) as ChatModule) } });
     client.handleDeepLink('feeddesk://chat/c1');
     await flush(30);
-    handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id: 'mo', conversationId: 'c1', sender: 'team', kind: 'offer', body: null, payload: offer, createdAt: '2026-11-24T12:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] } }));
-    expect(q('[data-msg="mo"] .offer strong')!.textContent).toBe('Size özel teklif');
-    q('[data-msg="mo"] [data-k="offer-cta"]')!.click();
-    expect(onOfferTapped).toHaveBeenCalledWith('winback', { ...offer, purchaseMode: 'paywall', packageId: null });
-    handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id: 'm9', conversationId: 'c1', sender: 'team', kind: 'text', body: 'x', payload: null, createdAt: '2026-11-24T12:01:00Z', readAt: null, senderName: 'Ayşe', attachments: [] } }));
-    expect(q('[data-msg="mo"] .offer')!.classList.contains('done')).toBe(true);
-    await flush();
-    expect(net.calls.filter((c) => c.url.includes('/offers/imp1/event')).map((c) => (c.body as { type: string }).type)).toEqual(['shown', 'tapped']);
+    handlers.message!.forEach((fn) => fn({ conversationId: 'c1', message: { id: 'mo', conversationId: 'c1', sender: 'team', kind: 'offer', body: 'Size özel teklif', payload: { offeringId: 'winback', impressionId: 'imp1' }, createdAt: '2026-11-24T12:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] } }));
+    expect(q('[data-msg="mo"] .bub')!.textContent).toBe('Size özel teklif');
+    expect(q('[data-msg="mo"] .offer')).toBeNull();
   });
 
   it('renders chat action buttons for visible sections and opens them', async () => {

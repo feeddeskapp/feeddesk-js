@@ -2,7 +2,7 @@ import type { ApiClient } from '../api/client';
 import { parseDeepLink } from '../core/deeplink';
 import type { InboxItem } from '../types';
 
-export const NOTICE_KINDS: readonly string[] = ['roadmap_released', 'feedback_reply', 'chat_reply', 'survey', 'offer'];
+export const NOTICE_KINDS: readonly string[] = ['roadmap_released', 'feedback_reply', 'chat_reply', 'survey'];
 
 export interface InboxApi {
   fetch(): Promise<InboxItem[]>;
@@ -62,10 +62,6 @@ export class InboxState {
 
   nextNotice(accept?: (kind: string) => boolean): InboxItem | null {
     return this.notices(accept)[0] ?? null;
-  }
-
-  find(deepLink: string): InboxItem | undefined {
-    return this.items.find((i) => i.deepLink === deepLink);
   }
 
   unreadOther(accept?: (kind: string) => boolean): number {

@@ -1,5 +1,4 @@
 import type { ApiClient } from '../api/client';
-import type { OfferTracker } from '../retention/offer-tracker';
 import type { Translate } from '../i18n/translator';
 import type { FeedbackContext } from '../types';
 import type { View } from '../ui/view';
@@ -20,7 +19,6 @@ export interface ChatHost {
   context(): FeedbackContext;
   onUnread(total: number): void;
   onRead(): void;
-  offers: OfferTracker;
   canOpenSection(target: string): boolean;
   openSection(target: string): void;
 }
