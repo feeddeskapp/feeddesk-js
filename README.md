@@ -45,7 +45,7 @@ The package ships ESM and CommonJS builds along with TypeScript types. In the ES
 | Method | Description |
 |---|---|
 | `init(options)` | Initializes the SDK. Only stores the settings; makes no network call. |
-| `identify(userId, traits?)` | Identifies the user. `traits`: `email`, `name`, `revenueCatAppUserId` and up to 50 custom keys. |
+| `identify(userId, traits?)` | Identifies the user. `traits`: `email`, `name`, `revenueCatAppUserId`, `adaptyProfileId` and up to 50 custom keys. |
 | `reset()` | Clears the session for a user who signs out and generates a new anonymous identity. |
 | `show(target?)` | Opens the widget. Tab: `'feedback'`, `'board'`, `'roadmap'`, `'changelog'`, `'chat'`; or a form directly: `'bug'`, `'feature'`, `'general'`. If omitted, the first tab opens. |
 | `show(target, { exclusive: true })` | Opens the widget with only that tab (a form type restricts to `'feedback'`). The tab bar is hidden and the header shows the tab's name. |

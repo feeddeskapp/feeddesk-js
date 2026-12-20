@@ -33,6 +33,7 @@ export interface UserTraits {
   email?: string;
   name?: string;
   revenueCatAppUserId?: string;
+  adaptyProfileId?: string;
   [key: string]: unknown;
 }
 

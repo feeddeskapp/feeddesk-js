@@ -81,11 +81,12 @@ describe('ApiClient + Identity', () => {
 
   it('reuses a cached session and re-identifies when the user changes', async () => {
     const { identity, calls } = setup(() => ({ status: 200, body: { endUserId: 'e', token: 't', expiresAt: future() } }));
-    identity.setUser('u1', { email: 'a@b.co', name: 'Ali', plan: 'pro', password: 'x', revenueCatAppUserId: 'rc1' });
+    identity.setUser('u1', { email: 'a@b.co', name: 'Ali', plan: 'pro', password: 'x', revenueCatAppUserId: 'rc1', adaptyProfileId: 'ad1' });
     await identity.ensure();
     await identity.ensure();
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.body).toMatchObject({ userId: 'u1', email: 'a@b.co', name: 'Ali', revenueCatAppUserId: 'rc1', traits: { plan: 'pro', password: '[redacted]' } });
+    expect(calls[0]!.body).toMatchObject({ userId: 'u1', email: 'a@b.co', name: 'Ali', revenueCatAppUserId: 'rc1', adaptyProfileId: 'ad1', traits: { plan: 'pro', password: '[redacted]' } });
+    expect((calls[0]!.body as { traits: Record<string, unknown> }).traits.adaptyProfileId).toBeUndefined();
     identity.setUser('u2');
     await identity.ensure();
     expect(calls).toHaveLength(2);

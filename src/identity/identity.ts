@@ -14,6 +14,7 @@ export interface IdentifyRequest {
   name?: string;
   traits?: Record<string, unknown>;
   revenueCatAppUserId?: string;
+  adaptyProfileId?: string;
   locale: string;
   timezone?: string;
   platform: 'web';
@@ -42,7 +43,7 @@ export interface IdentityEnv {
   appVersion?: string;
 }
 
-const RESERVED = ['email', 'name', 'revenueCatAppUserId'];
+const RESERVED = ['email', 'name', 'revenueCatAppUserId', 'adaptyProfileId'];
 
 function cleanTraits(traits: UserTraits): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = {};
@@ -116,6 +117,7 @@ export class Identity implements AuthProvider {
     if (typeof t.email === 'string') body.email = t.email;
     if (typeof t.name === 'string') body.name = t.name;
     if (typeof t.revenueCatAppUserId === 'string') body.revenueCatAppUserId = t.revenueCatAppUserId;
+    if (typeof t.adaptyProfileId === 'string' && t.adaptyProfileId) body.adaptyProfileId = t.adaptyProfileId;
     const traits = cleanTraits(t);
     if (traits) body.traits = traits;
     if (this.env.appVersion) body.appVersion = this.env.appVersion;
