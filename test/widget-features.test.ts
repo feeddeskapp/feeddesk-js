@@ -31,6 +31,8 @@ interface Ctl {
   identifyGate?: Promise<void>;
   inbox?: unknown[];
   changelog?: unknown[];
+  ai?: boolean;
+  handoff?: number;
 }
 
 function handler(ctl: Ctl): Handler {
@@ -60,7 +62,9 @@ function handler(ctl: Ctl): Handler {
     if (path === '/sdk/v1/surveys/pending') return { status: 200, body: { survey: ctl.pending ?? null } };
     if (/^\/sdk\/v1\/surveys\/[^/]+\/open$/.test(path)) return { status: 200, body: { id: 'x', reasons: ['too_expensive', 'not_using', 'missing_feature', 'technical_issue', 'other'] } };
     if (/^\/sdk\/v1\/surveys\/[^/]+\/answer$/.test(path)) return { status: 200, body: ctl.answer ?? { next: 'thanks', feedbackId: 'f9' } };
-    if (path === '/sdk/v1/chat/status') return { status: 200, body: { enabled: true, online: true, businessHours: null } };
+    if (path === '/sdk/v1/chat/status')
+      return { status: 200, body: { enabled: true, online: true, businessHours: null, ...(ctl.ai ? { ai: { enabled: true, personaName: 'Asistan' } } : {}) } };
+    if (path === '/sdk/v1/chat/handoff') return ctl.handoff && ctl.handoff !== 200 ? { status: ctl.handoff, body: { code: 'UNKNOWN' } } : { status: 200, body: { ok: true, handedOff: true } };
     if (path === '/sdk/v1/chat/messages' && req.method === 'POST')
       return { status: 201, body: { id: 'm5', conversationId: 'c1', sender: 'end_user', kind: 'text', body: (req.body as { body: string }).body, payload: null, createdAt: '2026-11-25T10:00:00Z', readAt: null, senderName: null, attachments: [] } };
     if (path.startsWith('/sdk/v1/chat/messages'))
@@ -70,6 +74,12 @@ function handler(ctl: Ctl): Handler {
           items: [
             { id: 'm0', conversationId: 'c0', sender: 'end_user', kind: 'text', body: 'Eski soru', payload: null, createdAt: '2026-10-02T09:00:00Z', readAt: '2026-10-02T09:05:00Z', senderName: null, attachments: [] },
             { id: 'm1', conversationId: 'c1', sender: 'team', kind: 'text', body: 'Merhaba', payload: null, createdAt: '2026-11-24T10:00:00Z', readAt: null, senderName: 'Ayşe', attachments: [] },
+            ...(ctl.ai
+              ? [
+                  { id: 'm2', conversationId: 'c1', sender: 'ai', kind: 'text', body: 'Size nasıl yardımcı olabilirim?', payload: null, createdAt: '2026-11-24T10:01:00Z', readAt: null, senderName: 'Asistan', attachments: [] },
+                  { id: 'm3', conversationId: 'c1', sender: 'ai', kind: 'text', body: 'Ayarlar ekranına bakın.', payload: { persona: 'Destek Botu' }, createdAt: '2026-11-24T10:02:00Z', readAt: null, senderName: null, attachments: [] },
+                ]
+              : []),
           ],
           hasMore: false,
           nextBefore: null,
@@ -429,6 +439,43 @@ describe('lazy chat chunk', () => {
     await tick(350);
     expect(paths()).toContain('POST /sdk/v1/chat/read');
     expect(paths().some((p) => p.includes('/conversations'))).toBe(false);
+  });
+
+  it('labels AI messages, shows the AI notice and hands off to a human', async () => {
+    start({ ai: true }, { init: { inbox: false } });
+    client.openChat();
+    await flush(20);
+    const ai = shadow().querySelectorAll('[data-msg="m2"], [data-msg="m3"]');
+    expect(ai).toHaveLength(2);
+    expect(ai[0]!.querySelector('.who')!.textContent).toBe('AsistanAI');
+    expect(ai[1]!.querySelector('.who')!.textContent).toBe('Destek BotuAI');
+    expect(ai[1]!.querySelector('[data-k="ai-badge"]')!.textContent).toBe('AI');
+    expect(q('[data-msg="m1"] [data-k="ai-badge"]')).toBeNull();
+    expect(q<HTMLElement>('[data-k="ai-notice"]')!.hidden).toBe(false);
+    expect(q('[data-k="ai-notice"]')!.textContent).toBe('Yanıtlar bir AI asistanı tarafından verilebilir.');
+    const button = q<HTMLButtonElement>('[data-k="handoff"]')!;
+    expect(button.textContent).toBe('Bir insanla görüş');
+    button.click();
+    await flush();
+    expect(paths()).toContain('POST /sdk/v1/chat/handoff');
+    expect(q('[data-k="handoff"]')).toBeNull();
+  });
+
+  it('shows the generic error when the handoff fails and hides the AI UI when AI is off', async () => {
+    start({ ai: true, handoff: 500 }, { init: { inbox: false } });
+    client.openChat();
+    await flush(20);
+    q<HTMLButtonElement>('[data-k="handoff"]')!.click();
+    await flush();
+    expect(q('.composer .err')!.textContent).toContain('Bir şeyler ters gitti');
+    expect(q('[data-k="handoff"]')).not.toBeNull();
+    client.destroy();
+    document.body.innerHTML = '';
+    start({}, { init: { inbox: false } });
+    client.openChat();
+    await flush(20);
+    expect(q<HTMLElement>('[data-k="ai-notice"]')!.hidden).toBe(true);
+    expect(q('[data-k="handoff"]')).toBeNull();
   });
 
   it('shows a retry state when the chunk fails to load', async () => {

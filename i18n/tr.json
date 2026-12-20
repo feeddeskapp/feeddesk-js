@@ -125,5 +125,10 @@
   "myFeedback.title": "Geri bildirimlerim",
   "myFeedback.empty": "Henüz geri bildirim göndermediniz.",
   "myFeedback.replies": "{count} yanıt",
-  "chat.reopened": "Sohbet yeniden açıldı."
+  "chat.reopened": "Sohbet yeniden açıldı.",
+  "chat.ai.badge": "AI",
+  "chat.ai.assistant": "AI asistanı",
+  "chat.ai.talkToHuman": "Bir insanla görüş",
+  "chat.ai.handedOff": "Sizi ekibe aktardık. En kısa sürede bir ekip üyesi yanıt verecek.",
+  "chat.ai.notice": "Yanıtlar bir AI asistanı tarafından verilebilir."
 }

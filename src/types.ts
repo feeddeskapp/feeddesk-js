@@ -212,6 +212,12 @@ export interface ChatStatus {
   enabled: boolean;
   online: boolean;
   businessHours: unknown;
+  ai?: ChatAiStatus | null;
+}
+
+export interface ChatAiStatus {
+  enabled: boolean;
+  personaName: string | null;
 }
 
 export interface ChatAttachment {
@@ -228,7 +234,7 @@ export interface ChatAttachment {
 export interface ChatMessage {
   id: string;
   conversationId: string;
-  sender: 'end_user' | 'team' | 'system';
+  sender: 'end_user' | 'team' | 'ai' | 'system';
   kind: 'text' | 'system' | string;
   body: string | null;
   payload: Record<string, unknown> | null;

@@ -40,6 +40,7 @@ export type {
   BreadcrumbType,
   CaptureOptions,
   ChangelogEntry,
+  ChatAiStatus,
   ChatAttachment,
   ChatMessage,
   ChatStatus,

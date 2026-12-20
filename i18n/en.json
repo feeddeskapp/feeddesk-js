@@ -125,5 +125,10 @@
   "myFeedback.title": "My feedback",
   "myFeedback.empty": "You haven't sent any feedback yet.",
   "myFeedback.replies": "{count} replies",
-  "chat.reopened": "Chat reopened."
+  "chat.reopened": "Chat reopened.",
+  "chat.ai.badge": "AI",
+  "chat.ai.assistant": "AI assistant",
+  "chat.ai.talkToHuman": "Talk to a person",
+  "chat.ai.handedOff": "We've passed you to the team. A team member will reply as soon as possible.",
+  "chat.ai.notice": "Replies may be given by an AI assistant."
 }

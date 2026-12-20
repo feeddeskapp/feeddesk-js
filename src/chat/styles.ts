@@ -8,7 +8,13 @@ export const CHAT_STYLES = `
 .log .more{align-self:center;font-size:12px;color:var(--fd-muted);padding:4px}
 .msg{max-width:82%;display:flex;flex-direction:column;align-items:flex-start}
 .msg.me{align-self:flex-end;align-items:flex-end}
-.msg .who{font-size:11.5px;color:var(--fd-muted);margin:6px 4px 2px}
+.msg .who{font-size:11.5px;color:var(--fd-muted);margin:6px 4px 2px;display:inline-flex;align-items:center;gap:6px}
+.aib{display:inline-flex;align-items:center;height:16px;padding:0 5px;border-radius:999px;border:1px solid var(--fd-border);background:var(--fd-surface);color:var(--fd-fg);font-size:10px;font-weight:700;letter-spacing:.04em;line-height:1}
+.ainote{margin:0;padding:6px 16px;font-size:12px;color:var(--fd-muted);border-bottom:1px solid var(--fd-border)}
+.ainote[hidden]{display:none}
+.handoff{padding:0 16px 8px}
+.handoff[hidden]{display:none}
+.handoff .ho{height:36px;font-size:13.5px;font-weight:600}
 .bub{padding:8px 12px;border-radius:calc(16px*var(--fd-rs));background:var(--fd-surface);border:1px solid var(--fd-border);white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
 .msg.me .bub{background:var(--fd-brand);color:var(--fd-on-brand);border-color:transparent;border-end-end-radius:calc(6px*var(--fd-rs))}
 .msg:not(.me) .bub{border-end-start-radius:calc(6px*var(--fd-rs))}

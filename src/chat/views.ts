@@ -25,6 +25,16 @@ function statusLine(controller: ChatController, t: Translate): HTMLElement {
   return el;
 }
 
+function aiNotice(controller: ChatController, t: Translate): HTMLElement {
+  return h('p', { class: 'ainote', 'data-k': 'ai-notice', hidden: controller.status?.ai?.enabled !== true }, t('chat.ai.notice'));
+}
+
+function aiName(m: ThreadMessage, t: Translate): string {
+  const persona = (m.payload as { persona?: unknown } | null)?.persona;
+  if (typeof persona === 'string' && persona.trim()) return persona;
+  return m.senderName || t('chat.ai.assistant');
+}
+
 interface PendingFile {
   key: string;
   name: string;
@@ -43,6 +53,9 @@ export class ChatThreadView implements View {
   private typingEl: HTMLElement | null = null;
   private closedEl: HTMLElement | null = null;
   private statusEl: HTMLElement | null = null;
+  private noticeEl: HTMLElement | null = null;
+  private handoffEl: HTMLElement | null = null;
+  private handingOff = false;
   private chipsEl: HTMLElement | null = null;
   private errorEl: HTMLElement | null = null;
   private input: HTMLTextAreaElement | null = null;
@@ -75,11 +88,24 @@ export class ChatThreadView implements View {
     this.log.addEventListener('scroll', () => this.onScroll());
     this.typingEl = h('div', { class: 'typing', 'aria-live': 'polite' });
     this.closedEl = h('div', { class: 'closed', role: 'status', hidden: true }, t('chat.closed'));
+    this.noticeEl = aiNotice(this.controller, t);
+    this.handoffEl = h('div', { class: 'handoff', hidden: true });
     const composer = this.renderComposer(t);
-    const root = h('div', { class: 'thread', 'data-view': 'chat-thread' }, this.statusEl, this.log, this.typingEl, this.closedEl, composer);
+    const root = h(
+      'div',
+      { class: 'thread', 'data-view': 'chat-thread' },
+      this.statusEl,
+      this.noticeEl,
+      this.log,
+      this.typingEl,
+      this.handoffEl,
+      this.closedEl,
+      composer,
+    );
     this.paintLog(true);
     this.pinAfterAttach();
     this.paintClosed();
+    this.paintHandoff();
     this.off.push(this.controller.on((e) => this.onEvent(e)));
     void this.controller.loadStatus();
     this.controller.setActive(true);
@@ -259,11 +285,51 @@ export class ChatThreadView implements View {
       const next = statusLine(this.controller, this.ctx!.t);
       this.statusEl?.replaceWith(next);
       this.statusEl = next;
+      const notice = aiNotice(this.controller, this.ctx!.t);
+      this.noticeEl?.replaceWith(notice);
+      this.noticeEl = notice;
+      this.paintHandoff();
     } else if (e.type === 'thread') {
       this.paintLog(false);
       this.paintClosed();
+      this.paintHandoff();
     } else if (e.type === 'typing') {
-      this.showTyping(e.name);
+      this.showTyping(e.from === 'ai' ? e.name || this.ctx!.t('chat.ai.assistant') : e.name);
+    }
+  }
+
+  private paintHandoff(): void {
+    const box = this.handoffEl;
+    const t = this.ctx?.t;
+    if (!box || !t) return;
+    const visible = this.controller.canHandoff();
+    box.hidden = !visible;
+    if (!visible) {
+      box.replaceChildren();
+      return;
+    }
+    box.replaceChildren(
+      h(
+        'button',
+        { class: 'btn sec ho', type: 'button', 'data-k': 'handoff', disabled: this.handingOff, 'aria-busy': this.handingOff ? 'true' : null, onclick: () => void this.handoff() },
+        t('chat.ai.talkToHuman'),
+      ),
+    );
+  }
+
+  private async handoff(): Promise<void> {
+    const t = this.ctx?.t;
+    if (!t || this.handingOff) return;
+    this.handingOff = true;
+    this.paintHandoff();
+    try {
+      await this.controller.handoff();
+      this.showError(null);
+    } catch {
+      this.showError(t(this.host.isOnline() ? 'error.generic' : 'error.offline'));
+    } finally {
+      this.handingOff = false;
+      this.paintHandoff();
     }
   }
 
@@ -360,7 +426,12 @@ export class ChatThreadView implements View {
         ),
       );
     } else if (mine && lastMine && m.readAt) meta.push(h('span', { 'data-k': 'read' }, t('chat.read')));
-    const who = showWho ? h('span', { class: 'who' }, mine ? t('chat.you') : m.senderName || t('chat.team')) : h('span', { class: 'sr' }, mine ? t('chat.you') : m.senderName || t('chat.team'));
+    const ai = m.sender === 'ai';
+    const name = mine ? t('chat.you') : ai ? aiName(m, t) : m.senderName || t('chat.team');
+    const who =
+      showWho || ai
+        ? h('span', { class: 'who' }, name, ai ? h('span', { class: 'aib', 'data-k': 'ai-badge' }, t('chat.ai.badge')) : null)
+        : h('span', { class: 'sr' }, name);
     return h(
       'div',
       { class: `msg${mine ? ' me' : ''}${m.local === 'failed' ? ' failed' : ''}`, 'data-msg': m.id },
@@ -454,6 +525,7 @@ function systemText(m: ThreadMessage, t: Translate): string {
   if (p.event === 'converted') return t(p.type === 'bug' ? 'chat.converted.bug' : 'chat.converted.feature');
   if (p.event === 'closed' || p.status === 'closed') return t('chat.closed');
   if (p.event === 'reopened') return t('chat.reopened');
+  if (p.event === 'ai_handoff') return m.body || t('chat.ai.handedOff');
   return m.body ?? '';
 }
 

@@ -1,5 +1,6 @@
-## Unreleased
+## 0.2.0
 
+- AI chat assistant support: the SDK declares the `ai-sender` feature (`X-FeedDesk-Features` header and socket `auth.features`), AI replies (`sender: 'ai'`) show the assistant name with an always-visible "AI" badge, AI typing shows the assistant name, and a "Talk to a human" button (`POST /sdk/v1/chat/handoff`) appears while the AI is answering. `ChatStatus.ai` (`ChatAiStatus`) carries `enabled` and `personaName`; a short notice tells users replies may come from an AI assistant.
 - **Breaking:** retention offers are removed for now; the cancellation survey stays. Removed: the `onOfferTapped` and `onOfferResult` init options, the `OfferPayload` and `OfferResult` types, offer cards in the survey, in-app inbox and chat, the `feeddesk://offer` deep link, the `offer` inbox kind and offer event tracking (`POST /sdk/v1/offers/:impressionId/event`). The survey answer is now `{ next: 'bug_report' | 'feature_request' | 'thanks', feedbackId }`. Older `offer` chat messages are shown as ordinary team messages with their text.
 
 ## 0.1.3

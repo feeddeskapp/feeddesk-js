@@ -1,3 +1,4 @@
+import { SDK_FEATURES } from '../version';
 import { FeedDeskApiError } from './errors';
 
 export interface AuthProvider {
@@ -56,6 +57,7 @@ export class ApiClient {
       Accept: 'application/json',
       'X-FeedDesk-Key': this.opts.key,
       'Accept-Language': this.opts.language(),
+      'X-FeedDesk-Features': SDK_FEATURES.join(','),
     };
     if (token) headers.Authorization = `Bearer ${token}`;
     let payload: BodyInit | undefined;

@@ -1,12 +1,12 @@
 import { query } from '../api/client';
-import type { ChatAttachment, ChatMessage, ChatStatus, MessagePage } from '../types';
+import type { ChatAiStatus, ChatAttachment, ChatMessage, ChatStatus, MessagePage } from '../types';
 import { RealtimeConnection, type SocketFactory } from './realtime';
 import { MessageStore, type ThreadMessage } from './store';
 import type { ChatHost } from './types';
 
 export type ChatEvent =
   | { type: 'thread' }
-  | { type: 'typing'; name: string | null }
+  | { type: 'typing'; name: string | null; from?: 'team' | 'ai' }
   | { type: 'status' }
   | { type: 'connection'; connected: boolean };
 
@@ -15,10 +15,17 @@ const PAGE = 30;
 export const ACCEPTED_FILES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
+export function parseAiStatus(raw: unknown): ChatAiStatus | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const ai = raw as { enabled?: unknown; personaName?: unknown };
+  return { enabled: ai.enabled === true, personaName: typeof ai.personaName === 'string' && ai.personaName.trim() ? ai.personaName : null };
+}
+
 export class ChatController {
   readonly thread = new MessageStore();
   status: ChatStatus | null = null;
   private readonly statuses = new Map<string, string>();
+  private readonly handedOff = new Set<string>();
   private unreadCount = 0;
   private listeners: Array<(e: ChatEvent) => void> = [];
   private realtime: RealtimeConnection | null = null;
@@ -86,7 +93,8 @@ export class ChatController {
   async loadStatus(force = false): Promise<ChatStatus | null> {
     if (!force && this.status && Date.now() - this.statusAt < 60_000) return this.status;
     try {
-      this.status = await this.host.api.request<ChatStatus>('GET', '/sdk/v1/chat/status');
+      const status = await this.host.api.request<ChatStatus>('GET', '/sdk/v1/chat/status');
+      this.status = { ...status, ai: parseAiStatus(status?.ai) };
       this.statusAt = Date.now();
       this.emit({ type: 'status' });
     } catch {
@@ -188,9 +196,25 @@ export class ChatController {
     }, 300);
   }
 
+  canHandoff(): boolean {
+    if (this.status?.ai?.enabled !== true) return false;
+    const id = this.thread.latestConversationId();
+    if (!id || this.handedOff.has(id)) return false;
+    return this.thread.messages.some((m) => m.conversationId === id && m.sender === 'ai');
+  }
+
+  async handoff(): Promise<boolean> {
+    const id = this.thread.latestConversationId();
+    const res = await this.host.api.request<{ ok: boolean; handedOff: boolean }>('POST', '/sdk/v1/chat/handoff');
+    if (id) this.handedOff.add(id);
+    this.emit({ type: 'thread' });
+    return res?.handedOff === true;
+  }
+
   private trackStatus(message: ChatMessage): void {
-    if (message.sender !== 'system') return;
+    if (message.sender !== 'system' && message.kind !== 'system') return;
     const event = (message.payload as { event?: string } | null)?.event;
+    if (event === 'ai_handoff') this.handedOff.add(message.conversationId);
     if (event === 'closed' || event === 'reopened') this.statuses.set(message.conversationId, event === 'closed' ? 'closed' : 'open');
   }
 
@@ -199,7 +223,12 @@ export class ChatController {
     switch (event) {
       case 'ready': {
         if (typeof payload.teamOnline !== 'boolean') return;
-        this.status = { enabled: this.status?.enabled ?? true, businessHours: this.status?.businessHours ?? null, online: payload.teamOnline || Boolean(this.status?.businessHours && this.status.online) };
+        this.status = {
+          enabled: this.status?.enabled ?? true,
+          businessHours: this.status?.businessHours ?? null,
+          online: payload.teamOnline || Boolean(this.status?.businessHours && this.status.online),
+          ai: this.status?.ai ?? null,
+        };
         this.statusAt = Date.now();
         this.emit({ type: 'status' });
         return;
@@ -226,7 +255,8 @@ export class ChatController {
         return;
       }
       case 'typing': {
-        this.emit({ type: 'typing', name: typeof payload.name === 'string' ? payload.name : null });
+        const from = payload.from === 'ai' || payload.from === 'team' ? payload.from : undefined;
+        this.emit({ type: 'typing', name: typeof payload.name === 'string' ? payload.name : null, ...(from ? { from } : {}) });
         return;
       }
       case 'read': {

@@ -151,7 +151,7 @@ describe('ChatController', () => {
     expect(s.options.transports).toEqual(['websocket']);
     expect(s.options.reconnection).toBe(true);
     const auth = await new Promise((r) => s.options.auth(r));
-    expect(auth).toEqual({ key: 'pk_test', token: 'tok1' });
+    expect(auth).toEqual({ key: 'pk_test', token: 'tok1', features: ['ai-sender'] });
     controller.destroy();
   });
 
@@ -229,6 +229,86 @@ describe('ChatController', () => {
     await tick();
     const after = net.calls.slice(before).map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`);
     expect(after).toContain('GET /sdk/v1/chat/messages?limit=30');
+    controller.destroy();
+  });
+});
+
+describe('AI assistant', () => {
+  const aiHandler =
+    (status: unknown, handoff = 200): Handler =>
+    (req) => {
+      if (req.url.endsWith('/sdk/v1/chat/status')) return { status: 200, body: status };
+      if (req.url.endsWith('/sdk/v1/chat/handoff')) return handoff === 200 ? { status: 200, body: { ok: true, handedOff: true } } : { status: handoff, body: { code: 'UNKNOWN' } };
+      return restHandler(req);
+    };
+
+  it('declares the ai-sender feature on every REST request', async () => {
+    const { controller, net } = setup(aiHandler({ enabled: true, online: false, businessHours: null }));
+    await controller.loadLatest();
+    await controller.loadStatus(true);
+    expect(net.calls.length).toBeGreaterThan(1);
+    for (const call of net.calls) expect(call.headers['X-FeedDesk-Features']).toBe('ai-sender');
+  });
+
+  it('parses status.ai and tolerates older servers', async () => {
+    const withAi = setup(aiHandler({ enabled: true, online: true, businessHours: null, ai: { enabled: true, personaName: 'Asistan' } }));
+    expect((await withAi.controller.loadStatus(true))!.ai).toEqual({ enabled: true, personaName: 'Asistan' });
+    const blankName = setup(aiHandler({ enabled: true, online: true, businessHours: null, ai: { enabled: false, personaName: '' } }));
+    expect((await blankName.controller.loadStatus(true))!.ai).toEqual({ enabled: false, personaName: null });
+    const legacy = setup(aiHandler({ enabled: true, online: true, businessHours: null }));
+    expect((await legacy.controller.loadStatus(true))!.ai).toBeNull();
+  });
+
+  it('keeps status.ai when the socket ready event updates presence', async () => {
+    const { controller, sockets } = setup(aiHandler({ enabled: true, online: false, businessHours: null, ai: { enabled: true, personaName: null } }));
+    await controller.loadStatus(true);
+    controller.start();
+    sockets[0]!.fire('ready', { teamOnline: true });
+    expect(controller.status).toMatchObject({ online: true, ai: { enabled: true, personaName: null } });
+    controller.destroy();
+  });
+
+  it('treats ai messages like team messages for unread counts and forwards ai typing', async () => {
+    const { controller, sockets } = setup(restHandler);
+    const events: unknown[] = [];
+    controller.on((e) => e.type === 'typing' && events.push(e));
+    controller.start();
+    await tick();
+    const before = controller.unread();
+    sockets[0]!.fire('message', { conversationId: 'c1', message: msg('m5', { sender: 'ai', senderName: 'Asistan' }) });
+    expect(controller.thread.messages.find((m) => m.id === 'm5')!.sender).toBe('ai');
+    expect(controller.unread()).toBe(before + 1);
+    expect(controller.thread.lastTeamMessage()!.id).toBe('m5');
+    sockets[0]!.fire('typing', { conversationId: 'c1', name: 'Asistan', from: 'ai' });
+    sockets[0]!.fire('typing', { conversationId: 'c1', name: 'Ayşe' });
+    expect(events).toContainEqual({ type: 'typing', name: 'Asistan', from: 'ai' });
+    expect(events).toContainEqual({ type: 'typing', name: 'Ayşe' });
+    controller.destroy();
+  });
+
+  it('offers a handoff only after an ai message and posts it once', async () => {
+    const { controller, net } = setup(aiHandler({ enabled: true, online: true, businessHours: null, ai: { enabled: true, personaName: 'Asistan' } }));
+    await controller.loadLatest();
+    await controller.loadStatus(true);
+    expect(controller.canHandoff()).toBe(false);
+    controller.thread.upsert(msg('m5', { sender: 'ai' }));
+    expect(controller.canHandoff()).toBe(true);
+    expect(await controller.handoff()).toBe(true);
+    expect(net.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/sdk/v1/chat/handoff'))).toHaveLength(1);
+    expect(controller.canHandoff()).toBe(false);
+  });
+
+  it('hides the handoff after an ai_handoff system message and keeps it on failure', async () => {
+    const { controller, sockets } = setup(aiHandler({ enabled: true, online: true, businessHours: null, ai: { enabled: true, personaName: null } }, 500));
+    await controller.loadStatus(true);
+    controller.start();
+    await tick();
+    sockets[0]!.fire('message', { conversationId: 'c1', message: msg('m5', { sender: 'ai' }) });
+    expect(controller.canHandoff()).toBe(true);
+    await expect(controller.handoff()).rejects.toBeTruthy();
+    expect(controller.canHandoff()).toBe(true);
+    sockets[0]!.fire('message', { conversationId: 'c1', message: msg('m6', { sender: 'system', kind: 'system', body: null, payload: { event: 'ai_handoff' } }) });
+    expect(controller.canHandoff()).toBe(false);
     controller.destroy();
   });
 });
