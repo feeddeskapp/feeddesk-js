@@ -1,5 +1,6 @@
 import { FeedDeskApiError } from '../../api/errors';
 import type { FeedbackDraft } from '../../core/feedback';
+import { ACCEPTED_IMAGES, MAX_FILE_BYTES } from '../../core/files';
 import type { Translate } from '../../i18n/translator';
 import { encodeImage } from '../../screenshot/encode';
 import type { AnnotationResult, ScreenshotModule } from '../../screenshot/types';
@@ -24,7 +25,7 @@ export interface FeedbackFormOptions {
   placeholderKey?: string;
 }
 
-type ErrorKey = 'error.generic' | 'error.offline' | 'error.unavailable' | 'screenshot.failed';
+type ErrorKey = 'error.generic' | 'error.offline' | 'error.unavailable' | 'screenshot.failed' | 'chat.attachmentFailed';
 
 export function errorKeyFor(e: unknown, online: boolean): ErrorKey {
   if (e instanceof FeedDeskApiError) {
@@ -40,6 +41,7 @@ export class FeedbackFormView implements View {
   private titleText = '';
   private email = '';
   private rating = 0;
+  private photo: { file: File; bitmap: ImageBitmap } | null = null;
   private shot: { base: HTMLCanvasElement; result: AnnotationResult } | null = null;
   private error: ErrorKey | null = null;
   private invalid = false;
@@ -217,23 +219,38 @@ export class FeedbackFormView implements View {
 
   private renderShot(ctx: ViewContext): HTMLElement {
     const { t } = ctx;
-    if (!this.shot) {
+    if (!this.shot && !this.photo) {
       const btn = h(
         'button',
         { class: 'shot-add', type: 'button', 'data-k': 'shot', disabled: this.capturing, onclick: () => void this.captureShot() },
         svg(ICONS.camera),
         h('span', null, t(this.capturing ? 'screenshot.capturing' : 'screenshot.add')),
       );
-      return h('div', { class: 'field' }, btn);
+      const input = h('input', {
+        type: 'file',
+        accept: ACCEPTED_IMAGES.join(','),
+        hidden: true,
+        onchange: (e: Event) => {
+          const file = (e.target as HTMLInputElement).files?.[0];
+          if (file) void this.pickPhoto(file);
+        },
+      });
+      const pick = h(
+        'button',
+        { class: 'shot-add', type: 'button', 'data-k': 'photo', disabled: this.capturing, onclick: () => input.click() },
+        svg(ICONS.photo),
+        h('span', null, t('chat.attachPhoto')),
+      );
+      return h('div', { class: 'field adds' }, btn, pick, input);
     }
-    const src = this.shot.result.canvas;
+    const src = this.shot?.result.canvas ?? this.photo!.bitmap;
     const thumb = document.createElement('canvas');
     const scale = Math.min(1, 192 / src.width);
     thumb.width = Math.max(1, Math.round(src.width * scale));
     thumb.height = Math.max(1, Math.round(src.height * scale));
     thumb.getContext('2d')?.drawImage(src, 0, 0, thumb.width, thumb.height);
     thumb.setAttribute('role', 'img');
-    thumb.setAttribute('aria-label', t('screenshot.add'));
+    thumb.setAttribute('aria-label', this.photo?.file.name ?? t('screenshot.add'));
     return h(
       'div',
       { class: 'field shot' },
@@ -241,7 +258,7 @@ export class FeedbackFormView implements View {
       h(
         'div',
         { class: 'acts' },
-        h('button', { class: 'lnk', type: 'button', 'data-k': 'edit', onclick: () => void this.editShot() }, t('screenshot.edit')),
+        this.shot ? h('button', { class: 'lnk', type: 'button', 'data-k': 'edit', onclick: () => void this.editShot() }, t('screenshot.edit')) : null,
         h(
           'button',
           {
@@ -250,6 +267,7 @@ export class FeedbackFormView implements View {
             'data-k': 'remove',
             onclick: () => {
               this.shot = null;
+              this.photo = null;
               this.rerender();
             },
           },
@@ -270,7 +288,7 @@ export class FeedbackFormView implements View {
     }
     if (this.error && !(this.error === 'error.offline' && !this.deps.isOnline())) {
       const retry =
-        this.error === 'screenshot.failed'
+        this.error === 'screenshot.failed' || this.error === 'chat.attachmentFailed'
           ? null
           : h('button', { class: 'lnk', type: 'button', 'data-k': 'retry', onclick: () => void this.send() }, t('action.retry'));
       box.append(h('div', { class: 'alert', role: 'alert' }, h('span', null, t(this.error)), retry));
@@ -287,7 +305,7 @@ export class FeedbackFormView implements View {
     form?.replaceWith(next);
     if (!this.focusKey) return;
     const find = (k: string) => next.querySelector<HTMLElement>(`[data-k="${k}"]`);
-    const target = find(this.focusKey) ?? find('retry') ?? find('edit') ?? find('shot') ?? find('send');
+    const target = find(this.focusKey) ?? find('retry') ?? find('edit') ?? find('remove') ?? find('shot') ?? find('send');
     if (target && !(target as HTMLButtonElement).disabled) {
       target.focus();
       this.focusKey = null;
@@ -327,6 +345,18 @@ export class FeedbackFormView implements View {
       this.rerender();
       if (this.error) ctx.announce(ctx.t(this.error));
     }
+  }
+
+  private async pickPhoto(file: File): Promise<void> {
+    this.error = null;
+    try {
+      if (!ACCEPTED_IMAGES.includes(file.type) || file.size > MAX_FILE_BYTES) throw new Error('unsupported');
+      this.photo = { file, bitmap: await createImageBitmap(file) };
+    } catch {
+      this.error = 'chat.attachmentFailed';
+    }
+    this.rerender();
+    if (this.error) this.ctx?.announce(this.ctx.t(this.error));
   }
 
   private async editShot(): Promise<void> {
@@ -370,6 +400,10 @@ export class FeedbackFormView implements View {
       if (this.type === 'general' && this.rating) draft.rating = this.rating;
       if (this.email.trim()) draft.email = this.email;
       if (this.shot) draft.image = await encodeImage(this.shot.result.canvas);
+      else if (this.photo) {
+        draft.image = this.photo.file;
+        draft.imageKind = 'image';
+      }
       await this.deps.submit(draft);
       this.sending = false;
       if (this.options.onSubmitted) this.options.onSubmitted(ctx);

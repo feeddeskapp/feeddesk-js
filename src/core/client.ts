@@ -606,6 +606,7 @@ export class FeedDeskClient implements FeedDeskApi {
       locale: () => this.translator.code,
       isOnline: () => rt.win.navigator.onLine !== false,
       context: () => maskValue(this.context(this.maskPII()), false) as FeedbackContext,
+      logs: () => this.collector.snapshot(this.maskPII()),
       onUnread: (n) => rt.engagement.chatUnread(n),
       onRead: () => rt.inbox.dropChat(),
       canOpenSection: (target) => {

@@ -118,6 +118,7 @@ function setup(handler: Handler) {
     locale: () => 'tr',
     isOnline: () => true,
     context: () => ({ sdk: { name: 'feeddesk-js', version: '0.1.0' } }),
+    logs: () => ({ console: [{ timestamp: '2026-12-24T10:00:00.000Z', level: 'error', message: 'boom' }], network: [], breadcrumbs: [] }),
     onUnread: (n) => unread.push(n),
     onRead: () => void reads++,
     canOpenSection: () => true,
@@ -166,7 +167,11 @@ describe('ChatController', () => {
     await sending;
     const post = net.calls.find((c) => c.method === 'POST')!;
     expect(post.url).toBe('https://api.test/sdk/v1/chat/messages');
-    expect(post.body).toEqual({ body: 'yardım', context: { sdk: { name: 'feeddesk-js', version: '0.1.0' } } });
+    expect(post.body).toEqual({
+      body: 'yardım',
+      context: { sdk: { name: 'feeddesk-js', version: '0.1.0' } },
+      logs: { console: [{ timestamp: '2026-12-24T10:00:00.000Z', level: 'error', message: 'boom' }], network: [], breadcrumbs: [] },
+    });
     expect(controller.thread.messages.map((m) => m.id)).toEqual(['m1', 'm7']);
     sockets[0]!.fire('message', { conversationId: 'c2', message: msg('m8', { conversationId: 'c2' }) });
     sockets[0]!.fire('message', { conversationId: 'c2', message: msg('m8', { conversationId: 'c2' }) });

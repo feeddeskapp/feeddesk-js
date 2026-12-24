@@ -48,6 +48,7 @@ textarea.in{min-height:116px;resize:vertical}
 .star:hover{background:var(--fd-surface)}
 .stars output{margin-inline-start:8px;color:var(--fd-muted);font-size:13px}
 .shot-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border:1.5px dashed var(--fd-border);border-radius:calc(12px*var(--fd-rs));background:transparent;color:var(--fd-fg);font-weight:600}
+.adds{display:grid;gap:8px}
 .shot-add:hover{border-color:var(--fd-accent)}
 .shot-add[disabled]{opacity:.6;cursor:progress}
 .shot{display:flex;gap:12px;align-items:center}

@@ -245,5 +245,9 @@ describe('FeedbackService attachments', () => {
     expect((form.get('file') as File).name).toBe('screenshot.webp');
     expect(upload.headers['Content-Type']).toBeUndefined();
     expect((net2.calls[1]!.body as Record<string, unknown>).attachmentIds).toEqual(['att1']);
+    await svc.submit({ type: 'bug', message: 'x', image: new Blob(['abc'], { type: 'image/png' }), imageKind: 'image' });
+    const photo = net2.calls[2]!.body as FormData;
+    expect(photo.get('kind')).toBe('image');
+    expect((photo.get('file') as File).name).toBe('image.png');
   });
 });

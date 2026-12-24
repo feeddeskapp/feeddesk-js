@@ -1,6 +1,6 @@
 import type { ApiClient } from '../api/client';
 import type { Translate } from '../i18n/translator';
-import type { FeedbackContext } from '../types';
+import type { FeedbackContext, FeedbackLogs } from '../types';
 import type { View } from '../ui/view';
 
 export interface ChatAuth {
@@ -17,6 +17,7 @@ export interface ChatHost {
   locale(): string;
   isOnline(): boolean;
   context(): FeedbackContext;
+  logs(): FeedbackLogs;
   onUnread(total: number): void;
   onRead(): void;
   canOpenSection(target: string): boolean;

@@ -1,4 +1,5 @@
 import { query } from '../api/client';
+import { ACCEPTED_IMAGES } from '../core/files';
 import type { ChatAiStatus, ChatAttachment, ChatMessage, ChatStatus, MessagePage } from '../types';
 import { RealtimeConnection, type SocketFactory } from './realtime';
 import { MessageStore, type ThreadMessage } from './store';
@@ -12,8 +13,7 @@ export type ChatEvent =
 
 const TYPING_THROTTLE = 2500;
 const PAGE = 30;
-export const ACCEPTED_FILES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const ACCEPTED_FILES = [...ACCEPTED_IMAGES, 'application/pdf'];
 
 export function parseAiStatus(raw: unknown): ChatAiStatus | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -158,6 +158,7 @@ export class ChatController {
         ...(pending.body ? { body: pending.body } : {}),
         ...(pending.attachments.length ? { attachmentIds: pending.attachments.map((a) => a.id) } : {}),
         context: this.host.context(),
+        logs: this.host.logs(),
       });
       store.confirm(pending.id, message);
       if (message.conversationId) this.statuses.set(message.conversationId, 'open');

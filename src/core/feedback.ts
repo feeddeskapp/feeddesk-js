@@ -3,6 +3,8 @@ import type { Collector } from '../capture/collector';
 import { maskCards, maskValue } from '../capture/mask';
 import type { FeedbackContext, FeedbackLogs, FeedbackType } from '../types';
 
+export type ImageKind = 'screenshot' | 'image';
+
 export interface FeedbackDraft {
   type: FeedbackType;
   message: string;
@@ -10,6 +12,7 @@ export interface FeedbackDraft {
   rating?: number;
   email?: string;
   image?: Blob;
+  imageKind?: ImageKind;
 }
 
 export interface FeedbackRequest {
@@ -47,11 +50,11 @@ export class FeedbackService {
     private readonly env: FeedbackEnvironment,
   ) {}
 
-  async uploadImage(image: Blob): Promise<AttachmentCreated> {
+  async uploadImage(image: Blob, kind: ImageKind = 'screenshot'): Promise<AttachmentCreated> {
     const form = new FormData();
     const ext = image.type === 'image/webp' ? 'webp' : image.type === 'image/png' ? 'png' : 'jpg';
-    form.append('file', image, `screenshot.${ext}`);
-    form.append('kind', 'screenshot');
+    form.append('file', image, `${kind}.${ext}`);
+    form.append('kind', kind);
     return this.api.request<AttachmentCreated>('POST', '/sdk/v1/attachments', form);
   }
 
@@ -75,7 +78,7 @@ export class FeedbackService {
 
   async submit(draft: FeedbackDraft): Promise<FeedbackCreated> {
     const attachmentIds: string[] = [];
-    if (draft.image) attachmentIds.push((await this.uploadImage(draft.image)).id);
+    if (draft.image) attachmentIds.push((await this.uploadImage(draft.image, draft.imageKind)).id);
     return this.api.request<FeedbackCreated>('POST', '/sdk/v1/feedback', this.build(draft, attachmentIds));
   }
 }

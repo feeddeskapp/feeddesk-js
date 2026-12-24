@@ -416,6 +416,33 @@ describe('board', () => {
   });
 });
 
+describe('photo in the feedback form', () => {
+  const choose = async (file: File) => {
+    const input = q<HTMLInputElement>('form input[type="file"]')!;
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await flush();
+  };
+
+  it('attaches nothing until the user picks a photo and can remove it', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => Object.assign(document.createElement('canvas'), { width: 400, height: 200 })));
+    const { platform } = start({}, { init: { inbox: false } });
+    client.show('bug');
+    await flush();
+    expect(platform.loadScreenshot).not.toHaveBeenCalled();
+    expect(q('[data-k="remove"]')).toBeNull();
+    await choose(new File(['x'], 'a.gif', { type: 'image/gif' }));
+    expect(q('.alert')).not.toBeNull();
+    await choose(new File(['x'], 'galeri.png', { type: 'image/png' }));
+    expect(q('.alert')).toBeNull();
+    expect(q('canvas')!.getAttribute('aria-label')).toBe('galeri.png');
+    expect(q('[data-k="edit"]')).toBeNull();
+    q('[data-k="remove"]')!.click();
+    expect(q('[data-k="photo"]')).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('lazy chat chunk', () => {
   it('loads the chat module only when chat is opened', async () => {
     const { platform } = start({}, { init: { inbox: false } });
